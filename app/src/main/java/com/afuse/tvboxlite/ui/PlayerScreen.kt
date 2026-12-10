@@ -31,6 +31,7 @@ fun PlayerScreen(
     url: String,
     title: String,
     prefs: PlayerPrefs,
+    headers: Map<String, String> = emptyMap(),
     onBack: () -> Unit
 ) {
     val ctx = LocalContext.current
@@ -44,7 +45,16 @@ fun PlayerScreen(
     }
 
     val player = remember {
-        ExoPlayer.Builder(ctx).build().apply {
+        val dataSource = androidx.media3.datasource.DefaultHttpDataSource.Factory()
+            .setUserAgent("Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36")
+            .setAllowCrossProtocolRedirects(true)
+            .apply {
+                if (headers.isNotEmpty()) setDefaultRequestProperties(headers)
+            }
+        val mediaSourceFactory = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(dataSource)
+        ExoPlayer.Builder(ctx)
+            .setMediaSourceFactory(mediaSourceFactory)
+            .build().apply {
             setMediaItem(MediaItem.Builder().setUri(url).build())
             prepare()
             playWhenReady = true
