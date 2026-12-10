@@ -27,6 +27,7 @@ fun SettingsScreen(
     activeUrl: String,
     configs: List<CfgEntry>,
     prefs: PlayerPrefs,
+    uiPrefs: UiPrefs,
     onSwitch: (CfgEntry) -> Unit,
     onAdd: (CfgEntry) -> Unit,
     onRemove: (CfgEntry) -> Unit,
