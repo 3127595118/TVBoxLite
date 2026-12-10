@@ -20,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.afuse.tvboxlite.data.*
+import com.afuse.tvboxlite.data.SpiderEngine
 import com.afuse.tvboxlite.ui.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -61,6 +62,12 @@ class MainActivity : ComponentActivity() {
                             val cfg = withContext(Dispatchers.Default) { ConfigParser.parse(json) }
                             Store.saveJson(ctx, url, json)
                             config = cfg
+                            // 有 spider 字段就加载 JAR
+                            if (cfg.spider.isNotBlank()) {
+                                withContext(Dispatchers.IO) {
+                                    SpiderEngine.init(ctx, cfg.spider)
+                                }
+                            }
                         } catch (e: Exception) {
                             error = e.message ?: "加载失败"
                             Store.cachedJson(ctx)?.let {
@@ -108,17 +115,17 @@ class MainActivity : ComponentActivity() {
                                     favs = Store.favorites(ctx)
                                 },
                                 onBack = { overlay = null },
-                                onPlay = { url, title ->
+                                onPlay = { url, title, epName, headers ->
                                     Store.addHistory(ctx, HistoryItem(
                                         ov.siteKey, ov.vodId,
                                         favs.firstOrNull { it.vodId == ov.vodId }?.name
                                             ?: config?.sites?.firstOrNull { it.key == ov.siteKey }?.name
                                             ?: "",
                                         favs.firstOrNull { it.vodId == ov.vodId }?.pic ?: "",
-                                        title, System.currentTimeMillis()
+                                        epName, System.currentTimeMillis()
                                     ))
                                     hist = Store.history(ctx)
-                                    overlay = Screen.Play(url, title)
+                                    overlay = Screen.Play(url, title, headers)
                                 }
                             )
                         }
@@ -127,6 +134,7 @@ class MainActivity : ComponentActivity() {
                             url = ov.url,
                             title = ov.title,
                             prefs = prefs,
+                            headers = ov.headers,
                             onBack = { overlay = null }
                         )
 
