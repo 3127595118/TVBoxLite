@@ -22,17 +22,68 @@ data class FavItem(
     val ts: Long
 )
 
+/** 播放进度（精确续播） */
+data class Progress(
+    val siteKey: String,
+    val vodId: String,
+    val name: String,
+    val pic: String,
+    val flag: String,
+    val epName: String,
+    val epIndex: Int,
+    val positionMs: Long,
+    val durationMs: Long,
+    val ts: Long
+) {
+    val percent: Int
+        get() = if (durationMs <= 0) 0 else ((positionMs * 100) / durationMs).toInt().coerceIn(0, 100)
+    val remainingMin: Int
+        get() = if (durationMs <= 0) 0 else (((durationMs - positionMs) / 60000).toInt()).coerceAtLeast(0)
+}
+
 /** 播放器偏好 */
 data class PlayerPrefs(
-    val resizeMode: Int = 0,   // 0=适应 1=填充 2=拉伸 3=裁剪
+    val playerType: Int = 0,     // 0=ExoPlayer 1=系统播放器 2=外部应用
+    val resizeMode: Int = 0,
     val speed: Float = 1f,
-    val skipIntro: Int = 0     // 秒，0 = 关闭
+    val skipIntro: Int = 0,
+    val skipOutro: Int = 0,
+    val longPressSpeed: Float = 2f,
+    val autoNext: Boolean = true,
+    val subtitleSize: Int = 1
 )
 
-/** VIP 状态 */
-data class VipState(
-    val vip: Boolean = false,
-    val expire: Long = 0L,
-    val daysLeft: Int = 0,
-    val token: String = ""
+/** 播放器类型 */
+object PlayerType {
+    const val EXO = 0
+    const val SYSTEM = 1
+    const val EXTERNAL = 2
+    val names = listOf("ExoPlayer（推荐）", "系统播放器", "外部应用")
+}
+
+/** 界面偏好 */
+data class UiPrefs(
+    val darkTheme: Boolean = true,
+    val accent: Int = 0,
+    val gridCols: Int = 3,
+    val tvMode: Boolean = false
 )
+
+/** 弹幕条目 */
+data class Danmaku(
+    val timeMs: Long,
+    val text: String,
+    val color: Int = 0xFFFFFF,
+    val mode: Int = 0
+)
+
+/** 更新信息 */
+data class UpdateInfo(
+    val latest: String,
+    val current: String,
+    val url: String,
+    val notes: String
+) {
+    val hasUpdate: Boolean
+        get() = latest.isNotBlank() && latest != current
+}
