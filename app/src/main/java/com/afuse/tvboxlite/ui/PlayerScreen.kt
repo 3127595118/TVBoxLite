@@ -173,9 +173,7 @@ fun PlayerScreen(
             runCatching { ctx.startActivity(chooser) }
             onBack()
         }
-        return
-    }
-
+    } else {
     Scaffold(
         containerColor = Color.Black,
         topBar = {
@@ -338,5 +336,6 @@ fun PlayerScreen(
                 }
             }
         }
+    }
     }
 }
