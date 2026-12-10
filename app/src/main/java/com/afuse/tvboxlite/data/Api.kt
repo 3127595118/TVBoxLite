@@ -134,6 +134,20 @@ class SiteApi(private val site: Site) {
         return parsePage(raw).list
     }
 
+    /** 最近更新（TVBox 常用 ac=videolist&pg=1 不带 tid） */
+    fun latest(page: Int = 1): VodPage {
+        val raw = fetchApi("ac=videolist&pg=$page")
+        if (raw.isBlank()) return VodPage(emptyList(), page, 1)
+        return parsePage(raw)
+    }
+
+    /** 相关推荐：搜索同名关键词，排除自身 */
+    fun related(name: String, excludeId: String): List<Vod> {
+        if (name.isBlank()) return emptyList()
+        val key = name.take(12)
+        return search(key).filter { it.id != excludeId }.take(12)
+    }
+
     /**
      * 解析播放地址。
      * API 型：vod_play_url 里就是直链，直接返回。
