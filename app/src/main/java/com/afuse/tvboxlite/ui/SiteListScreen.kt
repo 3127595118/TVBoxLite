@@ -24,10 +24,12 @@ import com.afuse.tvboxlite.data.TvConfig
 @Composable
 fun SiteListScreen(
     config: TvConfig?,
+    blocked: Set<String>,
     loading: Boolean,
     error: String?,
     onRefresh: () -> Unit,
     onOpenSettings: () -> Unit,
+    onToggleBlock: (String) -> Unit,
     onPick: (Site) -> Unit
 ) {
     Scaffold(
@@ -86,7 +88,8 @@ fun SiteListScreen(
                 }
 
                 else -> {
-                    val playable = config.sites.filter { it.playable }
+                    val playable = config.sites.filter { it.playable && !blocked.contains(it.key) }
+                    val blockedCount = config.sites.count { blocked.contains(it.key) }
                     val unsupported = config.sites.count { !it.playable }
 
                     LazyColumn(
@@ -110,8 +113,15 @@ fun SiteListScreen(
                                 )
                             }
                         }
+                        if (blockedCount > 0) {
+                            item {
+                                Text("$blockedCount 个源已屏蔽 · 在设置中恢复",
+                                    color = Dim, fontSize = 11.sp,
+                                    modifier = Modifier.padding(vertical = 6.dp))
+                            }
+                        }
                         items(playable, key = { it.key + it.name }) { site ->
-                            SiteRow(site) { onPick(site) }
+                            SiteRow(site, blocked.contains(site.key), onToggleBlock) { onPick(site) }
                         }
                     }
                 }
@@ -136,7 +146,7 @@ private fun NoticeCard(title: String, body: String) {
 }
 
 @Composable
-private fun SiteRow(site: Site, onClick: () -> Unit) {
+private fun SiteRow(site: Site, isBlocked: Boolean, onToggleBlock: (String) -> Unit, onClick: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -171,6 +181,9 @@ private fun SiteRow(site: Site, onClick: () -> Unit) {
                 color = if (site.isSpider) Pri2 else Dim, fontSize = 11.sp
             )
         }
-        Text("›", color = Dim, fontSize = 20.sp)
+        TextButton(onClick = { onToggleBlock(site.key) }) {
+            Text(if (isBlocked) "恢复" else "屏蔽",
+                color = if (isBlocked) Ok else Dim, fontSize = 10.5.sp)
+        }
     }
 }
