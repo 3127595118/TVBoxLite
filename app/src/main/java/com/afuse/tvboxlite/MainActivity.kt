@@ -233,8 +233,7 @@ class MainActivity : ComponentActivity() {
                         is Screen.Backup -> BackupScreen(onBack = { overlay = null })
                         else -> overlay = null
                     }
-                    return@TvBoxTheme
-                }
+                } else {
 
                 // ─── 主界面 ───
                 Scaffold(
@@ -307,6 +306,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+                } // else (overlay == null)
                 } // key(uiSeed)
             }
         }
