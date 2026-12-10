@@ -4,9 +4,9 @@ import org.json.JSONObject
 
 /**
  * VIP 云端验证。
- * 服务端：bus.fddei.eu.cc/api/vip/*
- *   redeem?key=VK-xxx   -> {ok, token, expire, days}
- *   status?token=xxx    -> {ok, vip, expire, daysLeft}
+ * 服务端：bus.fddei.eu.cc/api/vip/…
+ *   redeem?key=VK-xxx   -> ok, token, expire, days
+ *   status?token=xxx    -> ok, vip, expire, daysLeft
  */
 object Cloud {
 
