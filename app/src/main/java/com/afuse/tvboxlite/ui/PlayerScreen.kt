@@ -265,7 +265,7 @@ fun PlayerScreen(
 
                 // 字幕层
                 if (subtitleOn) {
-                    val subText = com.afuse.tvboxlite.data.SubtitleParserKt.at(subtitles, position)
+                    val subText = com.afuse.tvboxlite.data.SubtitleUtil.at(subtitles, position)
                     if (subText != null) {
                         val text = subText
                         androidx.compose.foundation.layout.Box(
@@ -273,7 +273,7 @@ fun PlayerScreen(
                             contentAlignment = androidx.compose.ui.Alignment.BottomCenter
                         ) {
                             Text(
-                                text,
+                                text = text,
                                 color = androidx.compose.ui.graphics.Color.White,
                                 fontSize = 16.sp,
                                 style = androidx.compose.ui.text.TextStyle(
