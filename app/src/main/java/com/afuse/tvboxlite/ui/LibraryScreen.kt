@@ -27,8 +27,10 @@ import java.util.Locale
 fun LibraryScreen(
     favorites: List<FavItem>,
     history: List<HistoryItem>,
+    progresses: List<com.afuse.tvboxlite.data.Progress>,
     onOpenDetail: (String, String) -> Unit,
     onClearHistory: () -> Unit,
+    onClearProgress: () -> Unit,
     onRemoveFav: (FavItem) -> Unit
 ) {
     var tab by remember { mutableIntStateOf(0) }
@@ -46,8 +48,11 @@ fun LibraryScreen(
                 text = { Text("收藏 ${favorites.size}", fontSize = 13.sp,
                     fontWeight = if (tab == 0) FontWeight.Bold else FontWeight.Normal) })
             Tab(selected = tab == 1, onClick = { tab = 1 },
-                text = { Text("记录 ${history.size}", fontSize = 13.sp,
+                text = { Text("在追 ${progresses.size}", fontSize = 13.sp,
                     fontWeight = if (tab == 1) FontWeight.Bold else FontWeight.Normal) })
+            Tab(selected = tab == 2, onClick = { tab = 2 },
+                text = { Text("记录 ${history.size}", fontSize = 13.sp,
+                    fontWeight = if (tab == 2) FontWeight.Bold else FontWeight.Normal) })
         }
 
         Box(Modifier.fillMaxSize()) {
@@ -75,6 +80,47 @@ fun LibraryScreen(
                             }
                             TextButton(onClick = { onRemoveFav(f) }) {
                                 Text("移除", color = Err, fontSize = 11.5.sp)
+                            }
+                        }
+                    }
+                }
+            } else if (tab == 1) {
+                if (progresses.isEmpty()) EmptyHint("还没有在追的内容", "播放后会自动记录进度")
+                else LazyColumn(
+                    contentPadding = PaddingValues(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    item {
+                        Row(Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                            horizontalArrangement = Arrangement.End) {
+                            TextButton(onClick = onClearProgress) {
+                                Text("清空进度", color = Dim, fontSize = 11.5.sp)
+                            }
+                        }
+                    }
+                    items(progresses, key = { it.siteKey + it.vodId }) { p ->
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(11.dp))
+                                .background(Card).clickable { onOpenDetail(p.siteKey, p.vodId) }
+                                .padding(10.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Thumb(p.pic, p.name)
+                                Spacer(Modifier.width(11.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(p.name, color = Ink, fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold, maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis)
+                                    Spacer(Modifier.height(3.dp))
+                                    Text("${p.epName} · 已看 ${p.percent}%", color = Pri, fontSize = 10.5.sp)
+                                    Spacer(Modifier.height(6.dp))
+                                    LinearProgressIndicator(
+                                        progress = { p.percent / 100f },
+                                        modifier = Modifier.fillMaxWidth().height(4.dp),
+                                        color = Pri,
+                                        trackColor = Card2
+                                    )
+                                }
                             }
                         }
                     }
