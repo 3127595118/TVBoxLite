@@ -87,26 +87,26 @@ fun SiteListScreen(
 
                 else -> {
                     val playable = config.sites.filter { it.playable }
-                    val spider = config.sites.count { !it.playable }
+                    val unsupported = config.sites.count { !it.playable }
 
                     LazyColumn(
                         Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(14.dp),
                         verticalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
-                        if (spider > 0) {
+                        if (unsupported > 0) {
                             item {
                                 NoticeCard(
-                                    "有 $spider 个 Spider 型源被隐藏",
-                                    "Spider 源需要执行 JAR，网页/纯 HTTP 客户端跑不了。当前只显示 API 型源。"
+                                    "有 $unsupported 个源不可用",
+                                    "这些源的 api 字段既不是 http 地址也不是 csp_ 类名，无法识别。"
                                 )
                             }
                         }
                         if (playable.isEmpty()) {
                             item {
                                 NoticeCard(
-                                    "没有可用的 API 型源",
-                                    "你的配置全部是 Spider 型。换一个含 type 0/1 站点 的配置即可。"
+                                    "没有可用的源",
+                                    "检查配置里的 sites 字段是否正常。"
                                 )
                             }
                         }
@@ -166,8 +166,9 @@ private fun SiteRow(site: Site, onClick: () -> Unit) {
             )
             Spacer(Modifier.height(2.dp))
             Text(
-                "API 型 · type=${site.type}" + if (site.searchable) " · 可搜索" else "",
-                color = Dim, fontSize = 11.sp
+                (if (site.isSpider) "Spider" else "API") + " · type=${site.type}" +
+                        if (site.searchable) " · 可搜索" else "",
+                color = if (site.isSpider) Pri2 else Dim, fontSize = 11.sp
             )
         }
         Text("›", color = Dim, fontSize = 20.sp)
