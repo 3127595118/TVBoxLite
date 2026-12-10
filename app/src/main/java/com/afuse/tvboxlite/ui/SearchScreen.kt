@@ -33,7 +33,6 @@ private data class SearchHit(val siteName: String, val siteKey: String, val vod:
 @Composable
 fun SearchScreen(
     config: TvConfig?,
-    vip: VipState,
     onOpenDetail: (String, String) -> Unit
 ) {
     var kw by remember { mutableStateOf("") }
@@ -51,7 +50,7 @@ fun SearchScreen(
         scope.launch {
             // 免费版只搜第一个源；VIP 全源并发
             val sites = config.sites.filter { it.playable }
-            val use = if (Cloud.canUseCrossSearch(vip)) sites else sites.take(1)
+            val use = sites
             if (use.isEmpty()) {
                 msg = "没有可搜索的 API 型源"
                 busy = false
@@ -110,15 +109,6 @@ fun SearchScreen(
                 colors = ButtonDefaults.buttonColors(containerColor = Pri),
                 contentPadding = PaddingValues(horizontal = 16.dp)
             ) { Text("搜索", fontSize = 13.sp, fontWeight = FontWeight.Bold) }
-        }
-
-        if (!Cloud.canUseCrossSearch(vip)) {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
-                Text(
-                    "免费版仅搜索第一个源 · 开通 VIP 可全源搜索",
-                    color = Warn, fontSize = 10.5.sp
-                )
-            }
         }
 
         Box(Modifier.fillMaxSize()) {
