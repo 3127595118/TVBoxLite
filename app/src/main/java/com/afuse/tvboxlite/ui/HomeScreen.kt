@@ -32,6 +32,7 @@ import kotlinx.coroutines.withContext
 fun HomeScreen(
     site: Site,
     cols: Int = 3,
+    tvMode: Boolean = false,
     onBack: () -> Unit,
     onOpenDetail: (String) -> Unit
 ) {
@@ -98,6 +99,29 @@ fun HomeScreen(
     ) { pad ->
         Column(Modifier.fillMaxSize().padding(pad)) {
             // 分类横滑
+            // 最近更新快捷入口
+            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                Button(
+                    onClick = {
+                        curCat = null
+                        items = emptyList()
+                        scope.launch {
+                            loading = true
+                            val r = withContext(Dispatchers.IO) { api.latest(1) }
+                            items = r.list
+                            page = r.page; pageCount = r.pageCount
+                            loading = false
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(38.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Card2)
+                ) {
+                    Text("🕐 最近更新", color = Ink, fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold)
+                }
+            }
+
             home?.let { h ->
                 if (h.categories.isNotEmpty()) {
                     LazyRow(
@@ -174,7 +198,7 @@ fun HomeScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     gridItems(items, key = { it.id + it.name }) { v ->
-                        VodCard(v) { onOpenDetail(v.id) }
+                        VodCard(v, tvMode) { onOpenDetail(v.id) }
                     }
                     item {
                         if (loading) {
@@ -186,7 +210,19 @@ fun HomeScreen(
                                 Modifier.fillMaxWidth().padding(14.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                TextButton(onClick = { curCat?.let { loadPage(it, page + 1) } }) {
+                                TextButton(onClick = {
+                                    if (curCat == null) {
+                                        scope.launch {
+                                            loading = true
+                                            val r = withContext(Dispatchers.IO) { api.latest(page + 1) }
+                                            items = items + r.list
+                                            page = r.page; pageCount = r.pageCount
+                                            loading = false
+                                        }
+                                    } else {
+                                        loadPage(curCat!!, page + 1)
+                                    }
+                                }) {
                                     Text("加载更多（${page}/${pageCount}）", color = Pri, fontSize = 12.5.sp)
                                 }
                             }
@@ -195,9 +231,7 @@ fun HomeScreen(
                 }
 
                 if (items.isEmpty() && loading) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = Pri)
-                    }
+                    GridSkeleton(cols = cols)
                 }
 
                 error?.let { msg ->
@@ -219,8 +253,9 @@ fun HomeScreen(
 }
 
 @Composable
-private fun VodCard(v: Vod, onClick: () -> Unit) {
-    Column(Modifier.clickable { onClick() }) {
+private fun VodCard(v: Vod, tvMode: Boolean = false, onClick: () -> Unit) {
+    Column(Modifier.clickable { onClick() }
+        .then(if (tvMode) Modifier.padding(4.dp) else Modifier)) {
         Box(
             Modifier
                 .fillMaxWidth()
