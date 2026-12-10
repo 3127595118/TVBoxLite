@@ -17,6 +17,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -52,7 +53,7 @@ fun SettingsScreen(
     ) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         try {
-            val bmp = ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+            val bmp = ctx.contentResolver.openInputStream(uri)?.use { input -> BitmapFactory.decodeStream(input) }
             val url = bmp?.let { com.afuse.tvboxlite.data.QrDecoder.decode(it) }
             if (!url.isNullOrBlank() && (url.startsWith("http") || url.endsWith(".json"))) {
                 onQrResult(url)
