@@ -12,8 +12,34 @@ import org.json.JSONObject
  */
 class SiteApi(private val site: Site) {
 
+    /** 统一取原始 JSON：API 型走 HTTP，Spider 型走 JAR */
+    private fun fetchApi(query: String): String {
+        return if (site.isSpider) {
+            when {
+                query.startsWith("filter") -> SpiderEngine.home(site.api, site.ext)
+                query.startsWith("ac=videolist&t=") -> {
+                    val tid = Regex("t=([^&]*)").find(query)?.groupValues?.get(1) ?: ""
+                    val pg = Regex("pg=([^&]*)").find(query)?.groupValues?.get(1) ?: "1"
+                    SpiderEngine.category(site.api, site.ext, tid, pg, true, HashMap())
+                }
+                query.startsWith("ac=videolist&ids=") -> {
+                    val id = query.removePrefix("ac=videolist&ids=")
+                    SpiderEngine.detail(site.api, site.ext, id)
+                }
+                query.startsWith("wd=") -> {
+                    val kw = java.net.URLDecoder.decode(query.removePrefix("wd="), "UTF-8")
+                    SpiderEngine.search(site.api, site.ext, kw)
+                }
+                else -> null
+            } ?: ""
+        } else {
+            Net.get(Net.join(site.api, query))
+        }
+    }
+
     fun home(): HomeData {
-        val raw = Net.get(Net.join(site.api, "filter=true"))
+        val raw = fetchApi("filter=true")
+        if (raw.isBlank()) error(SpiderEngine.error() ?: "该源无响应")
         val root = JSONObject(raw)
 
         val cats = mutableListOf<Category>()
@@ -51,12 +77,14 @@ class SiteApi(private val site: Site) {
     fun category(tid: String, page: Int, filter: String = ""): VodPage {
         var q = "ac=videolist&t=$tid&pg=$page"
         if (filter.isNotEmpty()) q += "&f=$filter"
-        val raw = Net.get(Net.join(site.api, q))
+        val raw = fetchApi(q)
+        if (raw.isBlank()) error(SpiderEngine.error() ?: "该源无响应")
         return parsePage(raw)
     }
 
     fun detail(id: String): VodDetail? {
-        val raw = Net.get(Net.join(site.api, "ac=videolist&ids=$id"))
+        val raw = fetchApi("ac=videolist&ids=$id")
+        if (raw.isBlank()) error(SpiderEngine.error() ?: "该源无响应")
         val root = JSONObject(raw)
         val arr = root.optJSONArray("list") ?: return null
         if (arr.length() == 0) return null
@@ -101,8 +129,26 @@ class SiteApi(private val site: Site) {
     }
 
     fun search(keyword: String): List<Vod> {
-        val raw = Net.get(Net.join(site.api, "wd=${Net.enc(keyword)}"))
+        val raw = fetchApi("wd=${Net.enc(keyword)}")
+        if (raw.isBlank()) return emptyList()
         return parsePage(raw).list
+    }
+
+    /**
+     * 解析播放地址。
+     * API 型：vod_play_url 里就是直链，直接返回。
+     * Spider 型：需要调 playerContent(flag, id) 换真实地址。
+     */
+    fun resolvePlay(flag: String, raw: String): SpiderEngine.PlayResult? {
+        if (!site.isSpider) {
+            // API 型：raw 本身就是 m3u8/mp4 地址
+            return if (raw.startsWith("http")) SpiderEngine.PlayResult(raw, emptyMap(), 0) else null
+        }
+        // Spider 型：raw 形如 "flag$id" 或纯 id
+        val id = if (raw.contains("$")) raw.substringAfterLast("$") else raw
+        val f = if (raw.contains("$")) raw.substringBefore("$") else flag
+        val json = SpiderEngine.player(site.api, site.ext, f, id) ?: return null
+        return SpiderEngine.parsePlay(json)
     }
 
     private fun parsePage(raw: String): VodPage {
