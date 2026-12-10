@@ -237,4 +237,12 @@ object Store {
         sp(ctx).edit().putString("blocked", arr.toString()).apply()
         return on
     }
+
+    // ───── 当前源 ─────
+    fun selectedSite(ctx: Context): String =
+        sp(ctx).getString("site_key", "") ?: ""
+
+    fun saveSelectedSite(ctx: Context, key: String) {
+        sp(ctx).edit().putString("site_key", key).apply()
+    }
 }
