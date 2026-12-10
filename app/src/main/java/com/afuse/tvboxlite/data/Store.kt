@@ -219,4 +219,22 @@ object Store {
             .putBoolean("ui_tv", u.tvMode)
             .apply()
     }
+
+    // ───── 站点屏蔽 ─────
+    fun blockedSites(ctx: Context): Set<String> {
+        val raw = sp(ctx).getString("blocked", null) ?: return emptySet()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { arr.getString(it) }.toSet()
+        }.getOrElse { emptySet() }
+    }
+
+    fun toggleBlocked(ctx: Context, key: String): Boolean {
+        val cur = blockedSites(ctx).toMutableSet()
+        val on = if (cur.contains(key)) { cur.remove(key); false } else { cur.add(key); true }
+        val arr = JSONArray()
+        cur.forEach { arr.put(it) }
+        sp(ctx).edit().putString("blocked", arr.toString()).apply()
+        return on
+    }
 }
