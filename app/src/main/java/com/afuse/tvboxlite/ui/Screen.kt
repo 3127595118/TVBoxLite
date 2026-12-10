@@ -4,6 +4,8 @@ sealed class Screen {
     object Sites : Screen()
     object Settings : Screen()
     object About : Screen()
+    object Logs : Screen()
+    object Backup : Screen()
     data class Home(val siteKey: String) : Screen()
     data class Detail(val siteKey: String, val vodId: String) : Screen()
     data class Play(
