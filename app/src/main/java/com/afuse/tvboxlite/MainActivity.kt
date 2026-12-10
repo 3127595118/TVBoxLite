@@ -28,12 +28,25 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val activity = this
+        AppCtx.set(this)
+        LogBook.attach(this)
+        LogBook.add("I", "TVBox Lite 启动 v${BuildConfig.VERSION_NAME}")
 
         setContent {
+            val ctx0 = activity
+            var uiSeed by remember { mutableIntStateOf(0) }
+            val initialUi = remember { Store.uiPrefs(ctx0) }
+            LaunchedEffect(Unit) {
+                ThemeState.dark = initialUi.darkTheme
+                ThemeState.accent = initialUi.accent
+            }
+
             TvBoxTheme {
                 val ctx = activity
                 val scope = rememberCoroutineScope()
 
+                // 主题key，改动时强制整棵树重组
+                key(uiSeed) {
                 var tab by remember { mutableIntStateOf(0) }
                 var overlay by remember { mutableStateOf<Screen?>(null) }
 
@@ -50,6 +63,7 @@ class MainActivity : ComponentActivity() {
                 var hist by remember { mutableStateOf(Store.history(ctx)) }
                 var progresses by remember { mutableStateOf(Store.progress(ctx)) }
                 var update by remember { mutableStateOf<UpdateInfo?>(null) }
+                var blocked by remember { mutableStateOf(Store.blockedSites(ctx)) }
 
                 fun loadConfig(url: String) {
                     loading = true; error = null
@@ -102,7 +116,8 @@ class MainActivity : ComponentActivity() {
                             if (site == null) overlay = null
                             else HomeScreen(
                                 site = site,
-                                cols = uiPrefs.gridCols,
+                                cols = if (uiPrefs.tvMode) 3 else uiPrefs.gridCols,
+                                tvMode = uiPrefs.tvMode,
                                 onBack = { overlay = null },
                                 onOpenDetail = { id -> overlay = Screen.Detail(site.key, id) }
                             )
@@ -130,6 +145,7 @@ class MainActivity : ComponentActivity() {
                                         progresses = Store.progress(ctx)
                                     },
                                     onBack = { overlay = null },
+                                    onOpenRelated = { id -> overlay = Screen.Detail(site.key, id) },
                                     onPlay = { url, title, epName, epIdx, headers ->
                                         overlay = Screen.Play(url, title, headers, epName, epIdx,
                                             ov.siteKey, ov.vodId,
@@ -178,11 +194,37 @@ class MainActivity : ComponentActivity() {
                                 configs = Store.configs(ctx)
                             },
                             onPrefs = { p -> prefs = p; Store.savePlayerPrefs(ctx, p) },
-                            onUiPrefs = { u -> uiPrefs = u; Store.saveUiPrefs(ctx, u) },
+                            onUiPrefs = { u ->
+                                uiPrefs = u
+                                Store.saveUiPrefs(ctx, u)
+                                ThemeState.dark = u.darkTheme
+                                ThemeState.accent = u.accent
+                                uiSeed++
+                            },
+                            onQrResult = { url ->
+                                Store.addConfig(ctx, CfgEntry("扫码配置", url))
+                                configs = Store.configs(ctx)
+                                overlay = null
+                                loadConfig(url)
+                            },
+                            onClearCache = {
+                                scope.launch {
+                                    withContext(Dispatchers.IO) {
+                                        ctx.filesDir.listFiles()?.filter {
+                                            it.name == "spider" || it.name == "opt"
+                                        }?.forEach { it.deleteRecursively() }
+                                    }
+                                    LogBook.add("I", "缓存已清理")
+                                    loadConfig(activeUrl)
+                                }
+                                overlay = null
+                            },
                             onBack = { overlay = null }
                         )
 
                         is Screen.About -> AboutScreen(onBack = { overlay = null })
+                        is Screen.Logs -> LogScreen(onBack = { overlay = null })
+                        is Screen.Backup -> BackupScreen(onBack = { overlay = null })
                         else -> overlay = null
                     }
                     return@TvBoxTheme
@@ -220,9 +262,13 @@ class MainActivity : ComponentActivity() {
                     Box(Modifier.fillMaxSize().padding(pad)) {
                         when (tab) {
                             0 -> SiteListScreen(
-                                config = config, loading = loading, error = error,
+                                config = config, blocked = blocked, loading = loading, error = error,
                                 onRefresh = { loadConfig(activeUrl) },
                                 onOpenSettings = { overlay = Screen.Settings },
+                                onToggleBlock = { k ->
+                                    Store.toggleBlocked(ctx, k)
+                                    blocked = Store.blockedSites(ctx)
+                                },
                                 onPick = { site -> overlay = Screen.Home(site.key) }
                             )
 
@@ -246,6 +292,8 @@ class MainActivity : ComponentActivity() {
                                 onCheckUpdate = { checkUpdate() },
                                 onOpenSettings = { overlay = Screen.Settings },
                                 onOpenAbout = { overlay = Screen.About },
+                                onOpenLogs = { overlay = Screen.Logs },
+                                onOpenBackup = { overlay = Screen.Backup },
                                 progressCount = progresses.size,
                                 favCount = favs.size,
                                 cfgCount = configs.size
@@ -253,6 +301,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
+                } // key(uiSeed)
             }
         }
     }
