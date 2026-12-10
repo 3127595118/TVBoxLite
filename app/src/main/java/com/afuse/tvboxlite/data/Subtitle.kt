@@ -39,6 +39,8 @@ object SubtitleParser {
     }
 }
 
-/** 根据当前时间找字幕 */
-fun List<SubtitleEntry>.at(ms: Long): String? =
-    firstOrNull { ms in it.startMs..it.endMs }?.text
+/** 字幕查找 */
+object SubtitleUtil {
+    fun at(list: List<SubtitleEntry>, ms: Long): String? =
+        list.firstOrNull { ms in it.startMs..it.endMs }?.text
+}
