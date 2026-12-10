@@ -26,8 +26,6 @@ fun DanmakuLayer(
     fontSize: Int = 1,
     modifier: Modifier = Modifier
 ) {
-    if (!enabled || danmakus.isEmpty()) return
-
     val size = when (fontSize) {
         0 -> 12.sp
         2 -> 18.sp
@@ -39,6 +37,7 @@ fun DanmakuLayer(
         currentMs >= d.timeMs && currentMs - d.timeMs < 8000L
     }.take(20)
 
+    if (enabled && danmakus.isNotEmpty()) {
     Box(modifier.fillMaxSize()) {
         active.forEachIndexed { idx, d ->
             val progress = ((currentMs - d.timeMs) / 8000f).coerceIn(0f, 1f)
@@ -56,5 +55,6 @@ fun DanmakuLayer(
                     .widthIn(max = 400.dp)
             )
         }
+    }
     }
 }
