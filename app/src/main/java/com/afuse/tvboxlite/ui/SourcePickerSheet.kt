@@ -81,10 +81,12 @@ fun SourcePickerSheet(
                     ),
                     modifier = Modifier.weight(1f),
                     decorationBox = { inner ->
-                        if (query.isEmpty()) {
-                            Text("筛选源名称", color = Dim, fontSize = 13.sp)
+                        Box(contentAlignment = Alignment.CenterStart) {
+                            if (query.isEmpty()) {
+                                Text("筛选源名称", color = Dim, fontSize = 13.sp)
+                            }
+                            inner()
                         }
-                        inner()
                     }
                 )
             }
