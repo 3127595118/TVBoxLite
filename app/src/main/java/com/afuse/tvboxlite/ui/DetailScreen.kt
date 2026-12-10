@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.afuse.tvboxlite.data.Site
 import com.afuse.tvboxlite.data.SiteApi
+import com.afuse.tvboxlite.data.SpiderEngine
 import com.afuse.tvboxlite.data.VodDetail
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -41,13 +42,14 @@ fun DetailScreen(
     isFav: Boolean,
     onToggleFav: (String, String) -> Unit,
     onBack: () -> Unit,
-    onPlay: (String, String) -> Unit
+    onPlay: (String, String, String, Map<String, String>) -> Unit
 ) {
     val api = remember(site.key) { SiteApi(site) }
     var detail by remember { mutableStateOf<VodDetail?>(null) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
     var lineIdx by remember { mutableStateOf(0) }
+    var resolving by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(vodId) {
@@ -210,13 +212,29 @@ fun DetailScreen(
                                         Modifier
                                             .clip(RoundedCornerShape(8.dp))
                                             .background(Card)
-                                            .clickable { onPlay(ep.second, "${d.name} ${ep.first}") }
+                                            .clickable {
+                                                val flag = d.playFrom.getOrNull(lineIdx).orEmpty()
+                                                val epName = ep.first
+                                                scope.launch {
+                                                    resolving = epName
+                                                    val r = withContext(Dispatchers.IO) {
+                                                        runCatching { api.resolvePlay(flag, ep.second) }.getOrNull()
+                                                    }
+                                                    resolving = null
+                                                    if (r != null && r.url.isNotBlank()) {
+                                                        onPlay(r.url, "${d.name} $epName", epName, r.headers)
+                                                    } else {
+                                                        error = SpiderEngine.error() ?: "无法解析播放地址"
+                                                    }
+                                                }
+                                            }
                                             .padding(vertical = 9.dp),
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
-                                            ep.first,
-                                            color = Ink, fontSize = 11.5.sp,
+                                            if (resolving == ep.first) "…" else ep.first,
+                                            color = if (resolving == ep.first) Pri else Ink,
+                                            fontSize = 11.5.sp,
                                             maxLines = 1, overflow = TextOverflow.Ellipsis
                                         )
                                     }
