@@ -114,22 +114,109 @@ object Store {
         return added
     }
 
+    // ───── 播放进度 ─────
+    fun progress(ctx: Context): List<Progress> {
+        val raw = sp(ctx).getString("prog", null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map {
+                val o = arr.getJSONObject(it)
+                Progress(
+                    o.optString("s"), o.optString("id"), o.optString("n"), o.optString("p"),
+                    o.optString("f"), o.optString("ep"), o.optInt("ei"),
+                    o.optLong("pos"), o.optLong("dur"), o.optLong("ts")
+                )
+            }
+        }.getOrElse { emptyList() }
+    }
+
+    fun getProgress(ctx: Context, siteKey: String, vodId: String): Progress? =
+        progress(ctx).firstOrNull { it.siteKey == siteKey && it.vodId == vodId }
+
+    fun saveProgress(ctx: Context, p: Progress) {
+        val l = progress(ctx).filterNot { it.siteKey == p.siteKey && it.vodId == p.vodId }.toMutableList()
+        l.add(0, p)
+        val arr = JSONArray()
+        l.take(200).forEach {
+            arr.put(JSONObject().put("s", it.siteKey).put("id", it.vodId).put("n", it.name)
+                .put("p", it.pic).put("f", it.flag).put("ep", it.epName).put("ei", it.epIndex)
+                .put("pos", it.positionMs).put("dur", it.durationMs).put("ts", it.ts))
+        }
+        sp(ctx).edit().putString("prog", arr.toString()).apply()
+    }
+
+    fun removeProgress(ctx: Context, siteKey: String, vodId: String) {
+        val l = progress(ctx).filterNot { it.siteKey == siteKey && it.vodId == vodId }
+        val arr = JSONArray()
+        l.forEach {
+            arr.put(JSONObject().put("s", it.siteKey).put("id", it.vodId).put("n", it.name)
+                .put("p", it.pic).put("f", it.flag).put("ep", it.epName).put("ei", it.epIndex)
+                .put("pos", it.positionMs).put("dur", it.durationMs).put("ts", it.ts))
+        }
+        sp(ctx).edit().putString("prog", arr.toString()).apply()
+    }
+
+    fun clearProgress(ctx: Context) = sp(ctx).edit().remove("prog").apply()
+
+    // ───── 搜索历史 ─────
+    fun searchHistory(ctx: Context): List<String> {
+        val raw = sp(ctx).getString("shist", null) ?: return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { arr.getString(it) }
+        }.getOrElse { emptyList() }
+    }
+
+    fun addSearchHistory(ctx: Context, kw: String) {
+        if (kw.isBlank()) return
+        val l = searchHistory(ctx).filterNot { it == kw }.toMutableList()
+        l.add(0, kw)
+        val arr = JSONArray()
+        l.take(20).forEach { arr.put(it) }
+        sp(ctx).edit().putString("shist", arr.toString()).apply()
+    }
+
+    fun clearSearchHistory(ctx: Context) = sp(ctx).edit().remove("shist").apply()
+
     // ───── 播放器偏好 ─────
     fun playerPrefs(ctx: Context) = PlayerPrefs(
+        playerType = sp(ctx).getInt("p_type", 0),
         resizeMode = sp(ctx).getInt("p_resize", 0),
         speed = sp(ctx).getFloat("p_speed", 1f),
-        skipIntro = sp(ctx).getInt("p_skip", 0)
+        skipIntro = sp(ctx).getInt("p_skip", 0),
+        skipOutro = sp(ctx).getInt("p_skipout", 0),
+        longPressSpeed = sp(ctx).getFloat("p_lpspeed", 2f),
+        autoNext = sp(ctx).getBoolean("p_autonext", true),
+        subtitleSize = sp(ctx).getInt("p_subsize", 1)
     )
 
     fun savePlayerPrefs(ctx: Context, p: PlayerPrefs) {
-        sp(ctx).edit().putInt("p_resize", p.resizeMode)
-            .putFloat("p_speed", p.speed).putInt("p_skip", p.skipIntro).apply()
+        sp(ctx).edit()
+            .putInt("p_type", p.playerType)
+            .putInt("p_resize", p.resizeMode)
+            .putFloat("p_speed", p.speed)
+            .putInt("p_skip", p.skipIntro)
+            .putInt("p_skipout", p.skipOutro)
+            .putFloat("p_lpspeed", p.longPressSpeed)
+            .putBoolean("p_autonext", p.autoNext)
+            .putInt("p_subsize", p.subtitleSize)
+            .apply()
     }
 
-    // ───── VIP ─────
-    fun vipToken(ctx: Context): String = sp(ctx).getString("vip_token", "") ?: ""
+    // ───── 界面偏好 ─────
+    fun uiPrefs(ctx: Context) = UiPrefs(
+        darkTheme = sp(ctx).getBoolean("ui_dark", true),
+        accent = sp(ctx).getInt("ui_accent", 0),
+        gridCols = sp(ctx).getInt("ui_cols", 3),
+        tvMode = sp(ctx).getBoolean("ui_tv", false)
+    )
 
-    fun saveVipToken(ctx: Context, t: String) {
-        sp(ctx).edit().putString("vip_token", t).apply()
+    fun saveUiPrefs(ctx: Context, u: UiPrefs) {
+        sp(ctx).edit()
+            .putBoolean("ui_dark", u.darkTheme)
+            .putInt("ui_accent", u.accent)
+            .putInt("ui_cols", u.gridCols)
+            .putBoolean("ui_tv", u.tvMode)
+            .apply()
     }
 }
