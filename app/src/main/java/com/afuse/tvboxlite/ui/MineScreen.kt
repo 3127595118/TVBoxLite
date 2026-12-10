@@ -11,6 +11,8 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Article
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -29,6 +31,8 @@ fun MineScreen(
     onCheckUpdate: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenAbout: () -> Unit,
+    onOpenLogs: () -> Unit,
+    onOpenBackup: () -> Unit,
     progressCount: Int,
     favCount: Int,
     cfgCount: Int
@@ -88,6 +92,8 @@ fun MineScreen(
         MenuRow("设置", "播放器、界面、配置", Icons.Default.Settings, onOpenSettings)
         MenuRow("检查更新", update?.let { if (it.hasUpdate) "有新版本" else "已是最新" } ?: "点击检查",
             Icons.Default.Refresh, onCheckUpdate)
+        MenuRow("备份与恢复", "导出或导入全部数据", Icons.Default.Storage, onOpenBackup)
+        MenuRow("运行日志", "查看错误与警告", Icons.Default.Article, onOpenLogs)
         MenuRow("关于", "开源信息与致谢", Icons.Default.Info, onOpenAbout)
 
         Spacer(Modifier.height(28.dp))
