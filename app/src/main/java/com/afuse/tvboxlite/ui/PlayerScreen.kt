@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -47,8 +48,7 @@ fun PlayerScreen(
             setMediaItem(MediaItem.Builder().setUri(url).build())
             prepare()
             playWhenReady = true
-            playbackParameters = playbackParameters
-                .buildUpon().setSpeed(prefs.speed).build()
+            playbackParameters = PlaybackParameters(prefs.speed)
         }
     }
 
