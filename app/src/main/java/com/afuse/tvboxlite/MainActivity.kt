@@ -1,10 +1,10 @@
 package com.afuse.tvboxlite
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
@@ -13,14 +13,11 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.afuse.tvboxlite.data.*
-import com.afuse.tvboxlite.data.SpiderEngine
 import com.afuse.tvboxlite.ui.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -47,10 +44,12 @@ class MainActivity : ComponentActivity() {
                 var configs by remember { mutableStateOf(Store.configs(ctx)) }
                 var activeUrl by remember { mutableStateOf(Store.activeUrl(ctx)) }
                 var prefs by remember { mutableStateOf(Store.playerPrefs(ctx)) }
-                var vip by remember { mutableStateOf(VipState(token = Store.vipToken(ctx))) }
+                var uiPrefs by remember { mutableStateOf(Store.uiPrefs(ctx)) }
 
                 var favs by remember { mutableStateOf(Store.favorites(ctx)) }
                 var hist by remember { mutableStateOf(Store.history(ctx)) }
+                var progresses by remember { mutableStateOf(Store.progress(ctx)) }
+                var update by remember { mutableStateOf<UpdateInfo?>(null) }
 
                 fun loadConfig(url: String) {
                     loading = true; error = null
@@ -62,9 +61,9 @@ class MainActivity : ComponentActivity() {
                             val cfg = withContext(Dispatchers.Default) { ConfigParser.parse(json) }
                             Store.saveJson(ctx, url, json)
                             config = cfg
-                            // 有 spider 字段就加载 JAR
                             if (cfg.spider.isNotBlank()) {
                                 withContext(Dispatchers.IO) {
+                                    SpiderEngine.attach(ctx)
                                     SpiderEngine.init(ctx, cfg.spider)
                                 }
                             }
@@ -79,16 +78,22 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                // 首次：拉配置 + 校验 VIP
-                LaunchedEffect(Unit) {
-                    loadConfig(activeUrl)
-                    if (Store.vipToken(ctx).isNotBlank()) {
-                        withContext(Dispatchers.IO) { Cloud.status(Store.vipToken(ctx)) }
-                            .onSuccess { vip = it }
+                LaunchedEffect(Unit) { loadConfig(activeUrl) }
+
+                fun checkUpdate() {
+                    scope.launch {
+                        val r = withContext(Dispatchers.IO) {
+                            UpdateChecker.check(BuildConfig.VERSION_NAME)
+                        }
+                        update = r
+                        if (r?.hasUpdate == true) {
+                            val i = Intent(Intent.ACTION_VIEW, Uri.parse(r.url))
+                            runCatching { ctx.startActivity(i) }
+                        }
                     }
                 }
 
-                // ─── 覆盖层页面 ───
+                // ─── 覆盖层 ───
                 val ov = overlay
                 if (ov != null) {
                     when (ov) {
@@ -97,6 +102,7 @@ class MainActivity : ComponentActivity() {
                             if (site == null) overlay = null
                             else HomeScreen(
                                 site = site,
+                                cols = uiPrefs.gridCols,
                                 onBack = { overlay = null },
                                 onOpenDetail = { id -> overlay = Screen.Detail(site.key, id) }
                             )
@@ -105,29 +111,36 @@ class MainActivity : ComponentActivity() {
                         is Screen.Detail -> {
                             val site = config?.sites?.firstOrNull { it.key == ov.siteKey }
                             if (site == null) overlay = null
-                            else DetailScreen(
-                                site = site,
-                                vodId = ov.vodId,
-                                isFav = favs.any { it.siteKey == ov.siteKey && it.vodId == ov.vodId },
-                                onToggleFav = { name, pic ->
-                                    Store.toggleFav(ctx, FavItem(ov.siteKey, ov.vodId, name, pic,
-                                        System.currentTimeMillis()))
-                                    favs = Store.favorites(ctx)
-                                },
-                                onBack = { overlay = null },
-                                onPlay = { url, title, epName, headers ->
-                                    Store.addHistory(ctx, HistoryItem(
-                                        ov.siteKey, ov.vodId,
-                                        favs.firstOrNull { it.vodId == ov.vodId }?.name
-                                            ?: config?.sites?.firstOrNull { it.key == ov.siteKey }?.name
-                                            ?: "",
-                                        favs.firstOrNull { it.vodId == ov.vodId }?.pic ?: "",
-                                        epName, System.currentTimeMillis()
-                                    ))
-                                    hist = Store.history(ctx)
-                                    overlay = Screen.Play(url, title, headers)
+                            else {
+                                val prog = progresses.firstOrNull {
+                                    it.siteKey == ov.siteKey && it.vodId == ov.vodId
                                 }
-                            )
+                                DetailScreen(
+                                    site = site,
+                                    vodId = ov.vodId,
+                                    resumeProgress = prog,
+                                    isFav = favs.any { it.siteKey == ov.siteKey && it.vodId == ov.vodId },
+                                    onToggleFav = { name, pic ->
+                                        Store.toggleFav(ctx, FavItem(ov.siteKey, ov.vodId, name, pic,
+                                            System.currentTimeMillis()))
+                                        favs = Store.favorites(ctx)
+                                    },
+                                    onClearProgress = {
+                                        Store.removeProgress(ctx, ov.siteKey, ov.vodId)
+                                        progresses = Store.progress(ctx)
+                                    },
+                                    onBack = { overlay = null },
+                                    onPlay = { url, title, epName, epIdx, headers ->
+                                        overlay = Screen.Play(url, title, headers, epName, epIdx,
+                                            ov.siteKey, ov.vodId,
+                                            progresses.firstOrNull {
+                                                it.siteKey == ov.siteKey && it.vodId == ov.vodId && it.epIndex == epIdx
+                                            }?.positionMs ?: 0L,
+                                            prefs.playerType, fileName = null
+                                        )
+                                    }
+                                )
+                            }
                         }
 
                         is Screen.Play -> PlayerScreen(
@@ -135,6 +148,16 @@ class MainActivity : ComponentActivity() {
                             title = ov.title,
                             prefs = prefs,
                             headers = ov.headers,
+                            startPositionMs = ov.startPositionMs,
+                            hasNext = false,
+                            onNext = {},
+                            onProgress = { pos, dur ->
+                                Store.saveProgress(ctx, Progress(
+                                    ov.siteKey, ov.vodId, ov.title, "", ov.epName, ov.epName,
+                                    ov.epIndex, pos, dur, System.currentTimeMillis()
+                                ))
+                                progresses = Store.progress(ctx)
+                            },
                             onBack = { overlay = null }
                         )
 
@@ -142,11 +165,8 @@ class MainActivity : ComponentActivity() {
                             activeUrl = activeUrl,
                             configs = configs,
                             prefs = prefs,
-                            vip = vip,
-                            onSwitch = { c ->
-                                overlay = null
-                                loadConfig(c.url)
-                            },
+                            uiPrefs = uiPrefs,
+                            onSwitch = { c -> overlay = null; loadConfig(c.url) },
                             onAdd = { c ->
                                 Store.addConfig(ctx, c)
                                 configs = Store.configs(ctx)
@@ -157,30 +177,27 @@ class MainActivity : ComponentActivity() {
                                 Store.removeConfig(ctx, c.url)
                                 configs = Store.configs(ctx)
                             },
-                            onPrefs = { p ->
-                                prefs = p
-                                Store.savePlayerPrefs(ctx, p)
-                            },
+                            onPrefs = { p -> prefs = p; Store.savePlayerPrefs(ctx, p) },
+                            onUiPrefs = { u -> uiPrefs = u; Store.saveUiPrefs(ctx, u) },
                             onBack = { overlay = null }
                         )
 
-                        else -> overlay = null
+                        is Screen.About -> AboutScreen(onBack = { overlay = null })
                     }
                     return@TvBoxTheme
                 }
 
-                // ─── 主界面（4 个 Tab）───
+                // ─── 主界面 ───
                 Scaffold(
                     containerColor = Bg,
                     bottomBar = {
                         NavigationBar(containerColor = Surf, tonalElevation = 0.dp) {
-                            val items = listOf(
+                            listOf(
                                 Triple("源", Icons.Default.Home, 0),
                                 Triple("搜索", Icons.Default.Search, 1),
                                 Triple("收藏", Icons.Default.Favorite, 2),
                                 Triple("我的", Icons.Default.Person, 3)
-                            )
-                            items.forEach { (label, icon, idx) ->
+                            ).forEach { (label, icon, idx) ->
                                 NavigationBarItem(
                                     selected = tab == idx,
                                     onClick = { tab = idx },
@@ -202,9 +219,7 @@ class MainActivity : ComponentActivity() {
                     Box(Modifier.fillMaxSize().padding(pad)) {
                         when (tab) {
                             0 -> SiteListScreen(
-                                config = config,
-                                loading = loading,
-                                error = error,
+                                config = config, loading = loading, error = error,
                                 onRefresh = { loadConfig(activeUrl) },
                                 onOpenSettings = { overlay = Screen.Settings },
                                 onPick = { site -> overlay = Screen.Home(site.key) }
@@ -212,34 +227,31 @@ class MainActivity : ComponentActivity() {
 
                             1 -> SearchScreen(
                                 config = config,
-                                vip = vip,
                                 onOpenDetail = { sk, id -> overlay = Screen.Detail(sk, id) }
                             )
 
                             2 -> LibraryScreen(
                                 favorites = favs,
                                 history = hist,
+                                progresses = progresses,
                                 onOpenDetail = { sk, id -> overlay = Screen.Detail(sk, id) },
-                                onClearHistory = {
-                                    Store.clearHistory(ctx); hist = Store.history(ctx)
-                                },
-                                onRemoveFav = { f ->
-                                    Store.toggleFav(ctx, f); favs = Store.favorites(ctx)
-                                }
+                                onClearHistory = { Store.clearHistory(ctx); hist = Store.history(ctx) },
+                                onClearProgress = { Store.clearProgress(ctx); progresses = Store.progress(ctx) },
+                                onRemoveFav = { f -> Store.toggleFav(ctx, f); favs = Store.favorites(ctx) }
                             )
 
                             else -> MineScreen(
-                                vip = vip,
-                                onVipChange = { v ->
-                                    vip = v
-                                    Store.saveVipToken(ctx, v.token)
-                                },
-                                onOpenSettings = { overlay = Screen.Settings }
+                                update = update,
+                                onCheckUpdate = { checkUpdate() },
+                                onOpenSettings = { overlay = Screen.Settings },
+                                onOpenAbout = { overlay = Screen.About },
+                                progressCount = progresses.size,
+                                favCount = favs.size,
+                                cfgCount = configs.size
                             )
                         }
                     }
                 }
-
             }
         }
     }
