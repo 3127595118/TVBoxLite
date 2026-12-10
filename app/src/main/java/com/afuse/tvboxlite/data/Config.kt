@@ -12,13 +12,17 @@ data class Site(
     val ext: String,
     val searchable: Boolean
 ) {
-    val playable: Boolean get() = type != 3 && api.startsWith("http")
+    /** API 型：api 是 http 地址；Spider 型：api 是 csp_ 类名 */
+    val isApi: Boolean get() = type != 3 && api.startsWith("http")
+    val isSpider: Boolean get() = type == 3 && api.startsWith("csp_")
+    val playable: Boolean get() = isApi || isSpider
 }
 
 data class TvConfig(
     val sites: List<Site>,
     val parses: List<Parse>,
-    val flags: List<String>
+    val flags: List<String>,
+    val spider: String = ""
 )
 
 data class Parse(val name: String, val type: Int, val url: String)
@@ -58,7 +62,7 @@ object ConfigParser {
         root.optJSONArray("flags")?.let { arr ->
             for (i in 0 until arr.length()) flags += arr.optString(i)
         }
-        return TvConfig(sites, parses, flags)
+        return TvConfig(sites, parses, flags, root.optString("spider", ""))
     }
 }
 
