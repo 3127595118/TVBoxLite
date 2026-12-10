@@ -39,10 +39,12 @@ import kotlinx.coroutines.withContext
 fun DetailScreen(
     site: Site,
     vodId: String,
+    resumeProgress: com.afuse.tvboxlite.data.Progress?,
     isFav: Boolean,
     onToggleFav: (String, String) -> Unit,
+    onClearProgress: () -> Unit,
     onBack: () -> Unit,
-    onPlay: (String, String, String, Map<String, String>) -> Unit
+    onPlay: (String, String, String, Int, Map<String, String>) -> Unit
 ) {
     val api = remember(site.key) { SiteApi(site) }
     var detail by remember { mutableStateOf<VodDetail?>(null) }
@@ -110,6 +112,48 @@ fun DetailScreen(
                 else -> {
                     val d = detail!!
                     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                        // 续播提示
+                        resumeProgress?.let { p ->
+                            if (p.positionMs > 0 && p.percent < 95) {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .background(Card2)
+                                        .clickable {
+                                            // 直接续播上次那集
+                                            val eps = d.playUrl.getOrNull(p.epIndex.coerceAtMost(d.playUrl.lastIndex)) ?: emptyList()
+                                            val ep = eps.getOrNull(0)
+                                            if (ep != null) {
+                                                val flag = d.playFrom.getOrNull(p.epIndex.coerceAtMost(d.playFrom.lastIndex)).orEmpty()
+                                                scope.launch {
+                                                    val r = withContext(Dispatchers.IO) {
+                                                        runCatching { api.resolvePlay(flag, ep.second) }.getOrNull()
+                                                    }
+                                                    if (r != null && r.url.isNotBlank()) {
+                                                        onPlay(r.url, "${d.name} ${ep.first}", ep.first, 0, r.headers)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                        .padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("▶️", fontSize = 16.sp)
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(Modifier.weight(1f)) {
+                                        Text("继续观看 ${p.epName}", color = Ink, fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.Bold)
+                                        Text("已看 ${p.percent}% · 剩 ${p.remainingMin} 分钟",
+                                            color = Dim, fontSize = 10.5.sp)
+                                    }
+                                    TextButton(onClick = onClearProgress) {
+                                        Text("清除", color = Err, fontSize = 11.sp)
+                                    }
+                                }
+                                Spacer(Modifier.height(4.dp))
+                            }
+                        }
+
                         // 头部信息
                         Row(Modifier.fillMaxWidth().padding(16.dp)) {
                             Box(
@@ -222,7 +266,7 @@ fun DetailScreen(
                                                     }
                                                     resolving = null
                                                     if (r != null && r.url.isNotBlank()) {
-                                                        onPlay(r.url, "${d.name} $epName", epName, r.headers)
+                                                        onPlay(r.url, "${d.name} $epName", epName, eps.indexOf(ep), r.headers)
                                                     } else {
                                                         error = SpiderEngine.error() ?: "无法解析播放地址"
                                                     }
