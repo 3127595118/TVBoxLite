@@ -27,11 +27,11 @@ fun SettingsScreen(
     activeUrl: String,
     configs: List<CfgEntry>,
     prefs: PlayerPrefs,
-    vip: VipState,
     onSwitch: (CfgEntry) -> Unit,
     onAdd: (CfgEntry) -> Unit,
     onRemove: (CfgEntry) -> Unit,
     onPrefs: (PlayerPrefs) -> Unit,
+    onUiPrefs: (UiPrefs) -> Unit,
     onBack: () -> Unit
 ) {
     var showAdd by remember { mutableStateOf(false) }
@@ -55,7 +55,7 @@ fun SettingsScreen(
         ) {
             // ═══ 配置管理 ═══
             SectionTitle("订阅配置")
-            val limit = if (Cloud.canUseMultiConfig(vip)) 99 else 1
+            val limit = 20
             Column(Modifier.padding(horizontal = 16.dp)) {
                 configs.forEach { c ->
                     val on = c.url == activeUrl
@@ -92,8 +92,7 @@ fun SettingsScreen(
                             .background(Card).padding(12.dp)
                     ) {
                         Text(
-                            if (limit == 1) "免费版只能保存 1 个配置 · 开通 VIP 可无限添加"
-                            else "最多 20 个配置",
+                            "最多 20 个配置",
                             color = Warn, fontSize = 10.5.sp
                         )
                     }
@@ -149,6 +148,37 @@ fun SettingsScreen(
             // ═══ 播放器 ═══
             SectionTitle("播放器")
             Column(Modifier.padding(horizontal = 16.dp)) {
+                // 播放器类型
+                PrefLabel("使用播放器")
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    com.afuse.tvboxlite.data.PlayerType.names.forEachIndexed { i, n ->
+                        val on = prefs.playerType == i
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(9.dp))
+                                .background(if (on) Card2 else Card)
+                                .clickable { onPrefs(prefs.copy(playerType = i)) }
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(selected = on, onClick = { onPrefs(prefs.copy(playerType = i)) },
+                                colors = RadioButtonDefaults.colors(selectedColor = Pri))
+                            Spacer(Modifier.width(6.dp))
+                            Column {
+                                Text(n, color = if (on) Pri else Ink, fontSize = 12.5.sp,
+                                    fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
+                                val sub = when (i) {
+                                    0 -> "内置，支持所有设置"
+                                    1 -> "调用系统视频播放器"
+                                    2 -> "弹出选择其他 App"
+                                    else -> ""
+                                }
+                                Text(sub, color = Dim, fontSize = 10.sp)
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
                 // 画面比例
                 PrefLabel("画面比例")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -202,6 +232,43 @@ fun SettingsScreen(
                                 fontSize = 11.5.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
                         }
                     }
+                }
+            }
+
+            Spacer(Modifier.height(20.dp))
+
+            // ═══ 界面 ═══
+            SectionTitle("界面")
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                PrefLabel("海报列数")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(2, 3, 4, 5).forEach { c ->
+                        val on = uiPrefs.gridCols == c
+                        Box(
+                            Modifier.weight(1f).clip(RoundedCornerShape(9.dp))
+                                .background(if (on) Pri else Card)
+                                .clickable { onUiPrefs(uiPrefs.copy(gridCols = c)) }
+                                .padding(vertical = 9.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("${c}列", color = if (on) androidx.compose.ui.graphics.Color.White else Dim,
+                                fontSize = 12.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Card)
+                        .padding(horizontal = 13.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("TV 遥控模式", color = Ink, fontSize = 12.5.sp)
+                        Text("加大焦点与间距，方便遥控器操作", color = Dim, fontSize = 10.sp)
+                    }
+                    Switch(checked = uiPrefs.tvMode,
+                        onCheckedChange = { onUiPrefs(uiPrefs.copy(tvMode = it)) },
+                        colors = SwitchDefaults.colors(checkedThumbColor = Pri, checkedTrackColor = Pri.copy(alpha=0.5f)))
                 }
             }
 
