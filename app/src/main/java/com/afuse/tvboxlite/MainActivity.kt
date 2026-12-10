@@ -183,6 +183,7 @@ class MainActivity : ComponentActivity() {
                         )
 
                         is Screen.About -> AboutScreen(onBack = { overlay = null })
+                        else -> overlay = null
                     }
                     return@TvBoxTheme
                 }
