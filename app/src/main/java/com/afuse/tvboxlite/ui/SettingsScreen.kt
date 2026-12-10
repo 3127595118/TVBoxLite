@@ -11,6 +11,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,11 +37,32 @@ fun SettingsScreen(
     onRemove: (CfgEntry) -> Unit,
     onPrefs: (PlayerPrefs) -> Unit,
     onUiPrefs: (UiPrefs) -> Unit,
+    onClearCache: () -> Unit,
+    onQrResult: (String) -> Unit,
     onBack: () -> Unit
 ) {
     var showAdd by remember { mutableStateOf(false) }
     var newName by remember { mutableStateOf("") }
     var newUrl by remember { mutableStateOf("") }
+    var qrMsg by remember { mutableStateOf<String?>(null) }
+    val ctx = LocalContext.current
+
+    val qrLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        try {
+            val bmp = ctx.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+            val url = bmp?.let { com.afuse.tvboxlite.data.QrDecoder.decode(it) }
+            if (!url.isNullOrBlank() && (url.startsWith("http") || url.endsWith(".json"))) {
+                onQrResult(url)
+            } else {
+                qrMsg = "未识别到配置二维码：${url ?: "无内容"}"
+            }
+        } catch (e: Exception) {
+            qrMsg = "识别失败：${e.message}"
+        }
+    }
 
     Scaffold(
         containerColor = Bg,
@@ -98,8 +123,17 @@ fun SettingsScreen(
                         )
                     }
                 } else {
-                    TextButton(onClick = { showAdd = !showAdd }) {
-                        Text(if (showAdd) "收起" else "+ 添加配置", color = Pri, fontSize = 12.5.sp)
+                    Row {
+                        TextButton(onClick = { showAdd = !showAdd }) {
+                            Text(if (showAdd) "收起" else "+ 添加配置", color = Pri, fontSize = 12.5.sp)
+                        }
+                        TextButton(onClick = { qrLauncher.launch("image/*") }) {
+                            Text("📷 扫码导入", color = Pri2, fontSize = 12.5.sp)
+                        }
+                    }
+                    qrMsg?.let {
+                        Text(it, color = if (it.startsWith("未") || it.startsWith("识别")) Err else Ok,
+                            fontSize = 11.sp, modifier = Modifier.padding(vertical = 4.dp))
                     }
                 }
 
@@ -234,6 +268,43 @@ fun SettingsScreen(
                         }
                     }
                 }
+
+                Spacer(Modifier.height(14.dp))
+                PrefLabel("跳过片尾（剩余秒数，需视频有下一集）")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0, 5, 10, 15, 30).forEach { s ->
+                        val on = prefs.skipOutro == s
+                        Box(
+                            Modifier.weight(1f).clip(RoundedCornerShape(9.dp))
+                                .background(if (on) Pri else Card)
+                                .clickable { onPrefs(prefs.copy(skipOutro = s)) }
+                                .padding(vertical = 9.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(if (s == 0) "关" else "${s}秒",
+                                color = if (on) androidx.compose.ui.graphics.Color.White else Dim,
+                                fontSize = 11.5.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
+                PrefLabel("长按倍速")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(1.5f, 2f, 3f, 4f).forEach { s ->
+                        val on = kotlin.math.abs(prefs.longPressSpeed - s) < 0.01f
+                        Box(
+                            Modifier.weight(1f).clip(RoundedCornerShape(9.dp))
+                                .background(if (on) Pri else Card)
+                                .clickable { onPrefs(prefs.copy(longPressSpeed = s)) }
+                                .padding(vertical = 9.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("${s}×", color = if (on) androidx.compose.ui.graphics.Color.White else Dim,
+                                fontSize = 11.5.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
+                        }
+                    }
+                }
             }
 
             Spacer(Modifier.height(20.dp))
@@ -241,6 +312,46 @@ fun SettingsScreen(
             // ═══ 界面 ═══
             SectionTitle("界面")
             Column(Modifier.padding(horizontal = 16.dp)) {
+                PrefLabel("主题")
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(Card)
+                        .padding(horizontal = 13.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("深色主题", color = Ink, fontSize = 12.5.sp)
+                        Text("关闭则使用浅色主题", color = Dim, fontSize = 10.sp)
+                    }
+                    Switch(checked = uiPrefs.darkTheme,
+                        onCheckedChange = { onUiPrefs(uiPrefs.copy(darkTheme = it)) },
+                        colors = SwitchDefaults.colors(checkedThumbColor = Pri,
+                            checkedTrackColor = Pri.copy(alpha = 0.5f)))
+                }
+
+                Spacer(Modifier.height(10.dp))
+                PrefLabel("强调色")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ACCENTS.forEachIndexed { i, pair ->
+                        val on = uiPrefs.accent == i
+                        Box(
+                            Modifier.size(38.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                                .background(androidx.compose.ui.graphics.Brush.linearGradient(
+                                    listOf(pair.first, pair.second)))
+                                .clickable { onUiPrefs(uiPrefs.copy(accent = i)) }
+                                .padding(3.dp)
+                                .then(
+                                    if (on) Modifier.background(Color.White,
+                                        androidx.compose.foundation.shape.CircleShape).padding(2.dp)
+                                    else Modifier
+                                )
+                                .background(androidx.compose.ui.graphics.Brush.linearGradient(
+                                    listOf(pair.first, pair.second)),
+                                    androidx.compose.foundation.shape.CircleShape)
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
                 PrefLabel("海报列数")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf(2, 3, 4, 5).forEach { c ->
@@ -270,6 +381,21 @@ fun SettingsScreen(
                     Switch(checked = uiPrefs.tvMode,
                         onCheckedChange = { onUiPrefs(uiPrefs.copy(tvMode = it)) },
                         colors = SwitchDefaults.colors(checkedThumbColor = Pri, checkedTrackColor = Pri.copy(alpha=0.5f)))
+                }
+            }
+
+            Spacer(Modifier.height(20.dp))
+
+            // ═══ 缓存 ═══
+            SectionTitle("缓存")
+            Column(Modifier.padding(horizontal = 16.dp)) {
+                Button(
+                    onClick = onClearCache,
+                    modifier = Modifier.fillMaxWidth().height(44.dp),
+                    shape = RoundedCornerShape(11.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Card2)
+                ) {
+                    Text("清理 Spider JAR 与临时文件", color = Ink, fontSize = 13.sp)
                 }
             }
 
