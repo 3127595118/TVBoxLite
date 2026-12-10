@@ -30,11 +30,16 @@ object SpiderEngine {
 
     fun error(): String? = lastError
 
+    private fun fail(msg: String) {
+        lastError = msg
+        LogBook.add("E", "Spider: $msg")
+    }
+
     /** 初始化：下载并加载 JAR。url 形如 "http://x/y.jpg;md5;abc" */
     fun init(ctx: Context, spiderUrl: String) {
         if (ready && jarPath != null) return
         if (spiderUrl.isBlank()) {
-            lastError = "配置没有 spider 字段"
+            fail("配置没有 spider 字段")
             return
         }
 
@@ -59,7 +64,7 @@ object SpiderEngine {
                     val got = md5File(f)
                     if (got != md5) {
                         f.delete()
-                        lastError = "spider 校验失败 md5=$got 期望=$md5"
+                        fail("spider 校验失败 md5=$got 期望=$md5")
                         return
                     }
                 }
@@ -79,7 +84,7 @@ object SpiderEngine {
             ready = true
             lastError = null
         } catch (e: Throwable) {
-            lastError = "加载 spider 失败: ${e.message}"
+            fail("加载 spider 失败: ${e.message}")
         }
     }
 
@@ -107,8 +112,7 @@ object SpiderEngine {
             instances[key] = obj
             obj
         } catch (e: Throwable) {
-            lastError = "实例化 $api 失败: ${e.message}"
-            null
+            fail("实例化 $api 失败: ${e.message}")
         }
     }
 
@@ -165,7 +169,7 @@ object SpiderEngine {
             r
         } catch (e: Throwable) {
             val cause = e.cause ?: e
-            lastError = "$name 异常: ${cause.javaClass.simpleName}: ${cause.message}"
+            fail("$name 异常: ${cause.javaClass.simpleName}: ${cause.message}")
             null
         }
     }
