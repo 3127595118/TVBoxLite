@@ -26,6 +26,18 @@ object Net {
         }
     }
 
+    /** 下载二进制（spider JAR） */
+    fun getBytes(url: String): ByteArray {
+        val req = Request.Builder()
+            .url(url)
+            .header("User-Agent", UA)
+            .build()
+        client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) error("HTTP ${resp.code}")
+            return resp.body?.bytes() ?: ByteArray(0)
+        }
+    }
+
     /** 拼接 query：自动处理已有 ? */
     fun join(api: String, query: String): String {
         if (query.isEmpty()) return api
