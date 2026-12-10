@@ -284,7 +284,6 @@ class MainActivity : ComponentActivity() {
                                 if (site != null) {
                                     HomeFeedScreen(
                                         site = site,
-                                        siteCount = config?.sites?.count { it.playable } ?: 0,
                                         cols = uiPrefs.gridCols,
                                         tvMode = uiPrefs.tvMode,
                                         onOpenDetail = { id -> overlay = Screen.Detail(site.key, id) },
