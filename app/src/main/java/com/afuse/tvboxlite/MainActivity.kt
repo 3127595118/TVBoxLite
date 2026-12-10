@@ -65,6 +65,8 @@ class MainActivity : ComponentActivity() {
                 var progresses by remember { mutableStateOf(Store.progress(ctx)) }
                 var update by remember { mutableStateOf<UpdateInfo?>(null) }
                 var blocked by remember { mutableStateOf(Store.blockedSites(ctx)) }
+                var selectedSiteKey by remember { mutableStateOf(Store.selectedSite(ctx)) }
+                var showSourcePicker by remember { mutableStateOf(false) }
 
                 fun loadConfig(url: String) {
                     loading = true; error = null
@@ -99,6 +101,17 @@ class MainActivity : ComponentActivity() {
                 }
 
                 LaunchedEffect(Unit) { loadConfig(activeUrl) }
+
+                // 配置就绪后，自动选中上次的源或第一个可用源
+                LaunchedEffect(config) {
+                    val cfg = config ?: return@LaunchedEffect
+                    val avail = cfg.sites.filter { it.playable && !blocked.contains(it.key) }
+                    if (avail.isEmpty()) return@LaunchedEffect
+                    if (avail.none { it.key == selectedSiteKey }) {
+                        selectedSiteKey = avail.first().key
+                        Store.saveSelectedSite(ctx, selectedSiteKey)
+                    }
+                }
 
                 fun checkUpdate() {
                     scope.launch {
@@ -266,16 +279,35 @@ class MainActivity : ComponentActivity() {
                 ) { pad ->
                     Box(Modifier.fillMaxSize().padding(pad)) {
                         when (tab) {
-                            0 -> SiteListScreen(
-                                config = config, blocked = blocked, loading = loading, error = error,
-                                onRefresh = { loadConfig(activeUrl) },
-                                onOpenSettings = { overlay = Screen.Settings },
-                                onToggleBlock = { k ->
-                                    Store.toggleBlocked(ctx, k)
-                                    blocked = Store.blockedSites(ctx)
-                                },
-                                onPick = { site -> overlay = Screen.Home(site.key) }
-                            )
+                            0 -> {
+                                val site = config?.sites?.firstOrNull { it.key == selectedSiteKey }
+                                if (site != null) {
+                                    HomeFeedScreen(
+                                        site = site,
+                                        siteCount = config?.sites?.count { it.playable } ?: 0,
+                                        cols = uiPrefs.gridCols,
+                                        tvMode = uiPrefs.tvMode,
+                                        onOpenDetail = { id -> overlay = Screen.Detail(site.key, id) },
+                                        onOpenSearch = { tab = 1 },
+                                        onOpenSettings = { overlay = Screen.Settings },
+                                        onOpenSourcePicker = { showSourcePicker = true }
+                                    )
+                                } else {
+                                    SiteListScreen(
+                                        config = config, blocked = blocked, loading = loading, error = error,
+                                        onRefresh = { loadConfig(activeUrl) },
+                                        onOpenSettings = { overlay = Screen.Settings },
+                                        onToggleBlock = { k ->
+                                            Store.toggleBlocked(ctx, k)
+                                            blocked = Store.blockedSites(ctx)
+                                        },
+                                        onPick = { s ->
+                                            selectedSiteKey = s.key
+                                            Store.saveSelectedSite(ctx, s.key)
+                                        }
+                                    )
+                                }
+                            }
 
                             1 -> SearchScreen(
                                 config = config,
@@ -304,6 +336,29 @@ class MainActivity : ComponentActivity() {
                                 cfgCount = configs.size
                             )
                         }
+                    }
+
+                    // 换源弹层
+                    if (showSourcePicker) {
+                        SourcePickerSheet(
+                            config = config,
+                            currentKey = selectedSiteKey,
+                            blocked = blocked,
+                            onPick = { s ->
+                                selectedSiteKey = s.key
+                                Store.saveSelectedSite(ctx, s.key)
+                                showSourcePicker = false
+                            },
+                            onToggleBlock = { k ->
+                                Store.toggleBlocked(ctx, k)
+                                blocked = Store.blockedSites(ctx)
+                            },
+                            onOpenSettings = {
+                                showSourcePicker = false
+                                overlay = Screen.Settings
+                            },
+                            onDismiss = { showSourcePicker = false }
+                        )
                     }
                 }
                 } // else (overlay == null)
