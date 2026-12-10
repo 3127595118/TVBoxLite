@@ -28,6 +28,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val activity = this
+        CrashHandler(this).install()
         AppCtx.set(this)
         LogBook.attach(this)
         LogBook.add("I", "TVBox Lite 启动 v${BuildConfig.VERSION_NAME}")
@@ -76,9 +77,14 @@ class MainActivity : ComponentActivity() {
                             Store.saveJson(ctx, url, json)
                             config = cfg
                             if (cfg.spider.isNotBlank()) {
-                                withContext(Dispatchers.IO) {
-                                    SpiderEngine.attach(ctx)
-                                    SpiderEngine.init(ctx, cfg.spider)
+                                // Spider 加载失败不能影响主界面
+                                try {
+                                    withContext(Dispatchers.IO) {
+                                        SpiderEngine.attach(ctx)
+                                        SpiderEngine.init(ctx, cfg.spider)
+                                    }
+                                } catch (e: Throwable) {
+                                    LogBook.add("E", "Spider 初始化崩溃: ${e.javaClass.simpleName}: ${e.message}")
                                 }
                             }
                         } catch (e: Exception) {
