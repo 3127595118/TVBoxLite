@@ -1,14 +1,20 @@
 package com.afuse.tvboxlite.ui
 
 import android.view.WindowManager
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -24,6 +30,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.afuse.tvboxlite.data.PlayerPrefs
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -32,10 +39,19 @@ fun PlayerScreen(
     title: String,
     prefs: PlayerPrefs,
     headers: Map<String, String> = emptyMap(),
+    startPositionMs: Long = 0L,
+    hasNext: Boolean = false,
+    onNext: () -> Unit = {},
+    onProgress: (Long, Long) -> Unit = { _, _ -> },
     onBack: () -> Unit
 ) {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     var err by remember { mutableStateOf<String?>(null) }
+    var toast by remember { mutableStateOf<String?>(null) }
+    var duration by remember { mutableLongStateOf(0L) }
+    var position by remember { mutableLongStateOf(0L) }
+    var showSkipTip by remember { mutableStateOf(false) }
 
     val resize = when (prefs.resizeMode) {
         1 -> AspectRatioFrameLayout.RESIZE_MODE_FILL
@@ -45,21 +61,19 @@ fun PlayerScreen(
     }
 
     val player = remember {
-        val dataSource = androidx.media3.datasource.DefaultHttpDataSource.Factory()
+        val ds = androidx.media3.datasource.DefaultHttpDataSource.Factory()
             .setUserAgent("Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36")
             .setAllowCrossProtocolRedirects(true)
-            .apply {
-                if (headers.isNotEmpty()) setDefaultRequestProperties(headers)
-            }
-        val mediaSourceFactory = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(dataSource)
+            .apply { if (headers.isNotEmpty()) setDefaultRequestProperties(headers) }
+        val msf = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(ds)
         ExoPlayer.Builder(ctx)
-            .setMediaSourceFactory(mediaSourceFactory)
+            .setMediaSourceFactory(msf)
             .build().apply {
-            setMediaItem(MediaItem.Builder().setUri(url).build())
-            prepare()
-            playWhenReady = true
-            playbackParameters = PlaybackParameters(prefs.speed)
-        }
+                setMediaItem(MediaItem.Builder().setUri(url).build())
+                prepare()
+                playWhenReady = true
+                playbackParameters = PlaybackParameters(prefs.speed)
+            }
     }
 
     DisposableEffect(Unit) {
@@ -67,19 +81,56 @@ fun PlayerScreen(
             override fun onPlayerError(e: PlaybackException) {
                 err = e.errorCodeName + " · " + (e.message ?: "")
             }
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_READY) {
+                    duration = player.duration.coerceAtLeast(0)
+                }
+                // 播完自动下一集
+                if (state == Player.STATE_ENDED && hasNext) onNext()
+            }
         }
         player.addListener(l)
         onDispose {
+            // 退出时保存一次
+            runCatching {
+                if (duration > 0) onProgress(player.currentPosition, duration)
+            }
             player.removeListener(l)
             player.release()
         }
     }
 
-    // 跳过片头
+    // 续播 + 跳过片头
     LaunchedEffect(url) {
-        if (prefs.skipIntro > 0) {
-            delay(800)
-            runCatching { player.seekTo(prefs.skipIntro * 1000L) }
+        delay(600)
+        val seekTo = when {
+            startPositionMs > 5000 -> startPositionMs
+            prefs.skipIntro > 0 -> prefs.skipIntro * 1000L
+            else -> 0L
+        }
+        if (seekTo > 0) {
+            runCatching { player.seekTo(seekTo) }
+            if (startPositionMs > 5000) {
+                showSkipTip = true
+                delay(2200)
+                showSkipTip = false
+            }
+        }
+    }
+
+    // 定时保存进度 + 刷新 position
+    LaunchedEffect(url) {
+        while (true) {
+            delay(5000)
+            runCatching {
+                val p = player.currentPosition
+                val d = player.duration
+                position = p
+                if (d > 0) {
+                    duration = d
+                    onProgress(p, d)
+                }
+            }
         }
     }
 
@@ -89,8 +140,34 @@ fun PlayerScreen(
         onDispose { w?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
     }
 
+    // 外部/系统播放器：直接 startActivity 后返回
+    if (prefs.playerType != 0) {
+        LaunchedEffect(url) {
+            val intent = if (prefs.playerType == 1) {
+                // 系统播放器：ACTION_VIEW + 视频 mime
+                Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(Uri.parse(url), "video/*")
+                    if (headers.isNotEmpty()) {
+                        putExtra("headers", ArrayList(headers.keys))
+                    }
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            } else {
+                // 外部应用选择
+                Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(Uri.parse(url), "video/*")
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            }
+            val chooser = Intent.createChooser(intent, "选择播放器")
+            runCatching { ctx.startActivity(chooser) }
+            onBack()
+        }
+        return
+    }
+
     Scaffold(
-        containerColor = androidx.compose.ui.graphics.Color.Black,
+        containerColor = Color.Black,
         topBar = {
             TopAppBar(
                 title = {
@@ -102,14 +179,18 @@ fun PlayerScreen(
                         Icon(Icons.Default.ArrowBack, null, tint = Ink)
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = androidx.compose.ui.graphics.Color(0xFF000000)
-                )
+                actions = {
+                    if (hasNext) {
+                        IconButton(onClick = onNext) {
+                            Icon(Icons.Default.SkipNext, "下一集", tint = Ink)
+                        }
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF000000))
             )
         }
     ) { pad ->
-        Box(Modifier.fillMaxSize().padding(pad)
-            .background(androidx.compose.ui.graphics.Color.Black)) {
+        Box(Modifier.fillMaxSize().padding(pad).background(Color.Black)) {
             AndroidView(
                 factory = { c ->
                     PlayerView(c).apply {
@@ -121,12 +202,57 @@ fun PlayerScreen(
                 },
                 update = { it.resizeMode = resize },
                 modifier = Modifier.fillMaxSize()
+                    // 双击左右快退/快进 10 秒
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onDoubleTap = { offset ->
+                                val w = size.width
+                                if (offset.x < w / 3f) {
+                                    val np = (player.currentPosition - 10000).coerceAtLeast(0)
+                                    runCatching { player.seekTo(np) }
+                                    toast = "« 10秒"
+                                } else if (offset.x > w * 2f / 3f) {
+                                    val np = player.currentPosition + 10000
+                                    runCatching { player.seekTo(np) }
+                                    toast = "10秒 »"
+                                } else {
+                                    player.playWhenReady = !player.playWhenReady
+                                }
+                                scope.launch {
+                                    delay(900)
+                                    toast = null
+                                }
+                            }
+                        )
+                    }
             )
+
+            // 续播提示
+            if (showSkipTip) {
+                Box(
+                    Modifier.align(Alignment.TopCenter).padding(top = 16.dp)
+                        .background(Color(0xCC000000), androidx.compose.foundation.shape.RoundedCornerShape(8.dp))
+                        .padding(horizontal = 14.dp, vertical = 8.dp)
+                ) {
+                    Text("已从上次位置继续播放", color = Color.White, fontSize = 12.sp)
+                }
+            }
+
+            // 快进/快退提示
+            toast?.let {
+                Box(
+                    Modifier.align(Alignment.Center)
+                        .background(Color(0xAA000000), androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
+                        .padding(horizontal = 18.dp, vertical = 10.dp)
+                ) {
+                    Text(it, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+
             err?.let {
                 Column(
                     Modifier.fillMaxWidth().align(Alignment.BottomCenter)
-                        .background(androidx.compose.ui.graphics.Color(0xCC000000))
-                        .padding(12.dp)
+                        .background(Color(0xCC000000)).padding(12.dp)
                 ) {
                     Text("播放失败：$it", color = Err, fontSize = 11.sp)
                     Spacer(Modifier.height(6.dp))
