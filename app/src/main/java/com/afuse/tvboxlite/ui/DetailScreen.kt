@@ -44,6 +44,7 @@ fun DetailScreen(
     onToggleFav: (String, String) -> Unit,
     onClearProgress: () -> Unit,
     onBack: () -> Unit,
+    onOpenRelated: ((String) -> Unit)? = null,
     onPlay: (String, String, String, Int, Map<String, String>) -> Unit
 ) {
     val api = remember(site.key) { SiteApi(site) }
@@ -52,11 +53,15 @@ fun DetailScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var lineIdx by remember { mutableStateOf(0) }
     var resolving by remember { mutableStateOf<String?>(null) }
+    var related by remember { mutableStateOf<List<com.afuse.tvboxlite.data.Vod>>(emptyList()) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(vodId) {
         try {
             detail = withContext(Dispatchers.IO) { api.detail(vodId) }
+            detail?.let { d ->
+                related = withContext(Dispatchers.IO) { api.related(d.name, vodId) }
+            }
         } catch (e: Exception) {
             error = e.message ?: "加载失败"
         } finally {
@@ -281,6 +286,33 @@ fun DetailScreen(
                                             fontSize = 11.5.sp,
                                             maxLines = 1, overflow = TextOverflow.Ellipsis
                                         )
+                                    }
+                                }
+                            }
+                        }
+                        // 相关推荐
+                        if (related.isNotEmpty()) {
+                            Spacer(Modifier.height(18.dp))
+                            Text("相关推荐", color = Ink, fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 16.dp))
+                            Spacer(Modifier.height(10.dp))
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                items(related) { v ->
+                                    Column(Modifier.width(100.dp).clickable { onOpenRelated?.invoke(v.id) }) {
+                                        Box(Modifier.fillMaxWidth().aspectRatio(0.72f)
+                                            .clip(RoundedCornerShape(8.dp)).background(Card2)) {
+                                            if (v.pic.isNotBlank()) coil.compose.AsyncImage(
+                                                model = v.pic, contentDescription = null,
+                                                contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                                modifier = Modifier.fillMaxSize())
+                                        }
+                                        Spacer(Modifier.height(5.dp))
+                                        Text(v.name, color = Ink, fontSize = 11.sp, maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                             }
