@@ -9,7 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextShadow
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.afuse.tvboxlite.data.Danmaku
@@ -49,7 +49,7 @@ fun DanmakuLayer(
                 fontSize = size,
                 fontWeight = FontWeight.Bold,
                 style = androidx.compose.ui.text.TextStyle(
-                    shadow = TextShadow(Color.Black, blurRadius = 4f)
+                    shadow = Shadow(Color.Black, blurRadius = 4f)
                 ),
                 modifier = Modifier
                     .offset(x = (800 * (1 - progress)).dp, y = (60 + lane * 42).dp)
