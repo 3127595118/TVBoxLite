@@ -41,6 +41,11 @@ fun PlayerScreen(
     headers: Map<String, String> = emptyMap(),
     startPositionMs: Long = 0L,
     hasNext: Boolean = false,
+    danmakus: List<com.afuse.tvboxlite.data.Danmaku> = emptyList(),
+    danmakuOn: Boolean = false,
+    danmakuAlpha: Float = 0.8f,
+    subtitles: List<com.afuse.tvboxlite.data.SubtitleEntry> = emptyList(),
+    subtitleOn: Boolean = false,
     onNext: () -> Unit = {},
     onProgress: (Long, Long) -> Unit = { _, _ -> },
     onBack: () -> Unit
@@ -52,6 +57,7 @@ fun PlayerScreen(
     var duration by remember { mutableLongStateOf(0L) }
     var position by remember { mutableLongStateOf(0L) }
     var showSkipTip by remember { mutableStateOf(false) }
+    var longPressing by remember { mutableStateOf(false) }
 
     val resize = when (prefs.resizeMode) {
         1 -> AspectRatioFrameLayout.RESIZE_MODE_FILL
@@ -129,6 +135,10 @@ fun PlayerScreen(
                 if (d > 0) {
                     duration = d
                     onProgress(p, d)
+                    // 跳过片尾
+                    if (prefs.skipOutro > 0 && d - p <= prefs.skipOutro * 1000L && hasNext) {
+                        onNext()
+                    }
                 }
             }
         }
@@ -185,12 +195,25 @@ fun PlayerScreen(
                             Icon(Icons.Default.SkipNext, "下一集", tint = Ink)
                         }
                     }
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                        IconButton(onClick = {
+                            try {
+                                (player as? androidx.media3.exoplayer.ExoPlayer)?.let {
+                                    // 画中画由 Activity 处理，这里发广播式回调
+                                    PipHelper.enter(ctx)
+                                }
+                            } catch (_: Exception) {}
+                        }) {
+                            Text("⬚", color = Ink, fontSize = 18.sp)
+                        }
+                    }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color(0xFF000000))
             )
         }
     ) { pad ->
         Box(Modifier.fillMaxSize().padding(pad).background(Color.Black)) {
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
             AndroidView(
                 factory = { c ->
                     PlayerView(c).apply {
@@ -205,6 +228,19 @@ fun PlayerScreen(
                     // 双击左右快退/快进 10 秒
                     .pointerInput(Unit) {
                         detectTapGestures(
+                            onLongPress = {
+                                longPressing = true
+                                player.playbackParameters = PlaybackParameters(prefs.longPressSpeed)
+                                toast = "${prefs.longPressSpeed}× 快进中"
+                            },
+                            onPress = { offset ->
+                                val released = tryAwaitRelease()
+                                if (released && longPressing) {
+                                    longPressing = false
+                                    player.playbackParameters = PlaybackParameters(prefs.speed)
+                                    toast = null
+                                }
+                            },
                             onDoubleTap = { offset ->
                                 val w = size.width
                                 if (offset.x < w / 3f) {
@@ -226,6 +262,43 @@ fun PlayerScreen(
                         )
                     }
             )
+
+                // 字幕层
+                if (subtitleOn) {
+                    com.afuse.tvboxlite.data.at(subtitles, position)?.let { text ->
+                        androidx.compose.foundation.layout.Box(
+                            Modifier.fillMaxSize(),
+                            contentAlignment = androidx.compose.ui.Alignment.BottomCenter
+                        ) {
+                            Text(
+                                text,
+                                color = androidx.compose.ui.graphics.Color.White,
+                                fontSize = 16.sp,
+                                style = androidx.compose.ui.text.TextStyle(
+                                    shadow = androidx.compose.ui.text.TextShadow(
+                                        androidx.compose.ui.graphics.Color.Black, blurRadius = 6f
+                                    )
+                                ),
+                                modifier = Modifier.padding(bottom = 64.dp)
+                                    .background(androidx.compose.ui.graphics.Color(0x88000000),
+                                        androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+
+                // 弹幕层
+                if (danmakuOn && danmakus.isNotEmpty()) {
+                    DanmakuLayer(
+                        danmakus = danmakus,
+                        currentMs = position,
+                        enabled = danmakuOn,
+                        alpha = danmakuAlpha,
+                        fontSize = 1
+                    )
+                }
+            }
 
             // 续播提示
             if (showSkipTip) {
