@@ -31,6 +31,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun HomeScreen(
     site: Site,
+    cols: Int = 3,
     onBack: () -> Unit,
     onOpenDetail: (String) -> Unit
 ) {
@@ -42,14 +43,16 @@ fun HomeScreen(
     var items by remember { mutableStateOf<List<Vod>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var filterSel by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     val scope = rememberCoroutineScope()
 
     fun loadPage(cat: Category, p: Int) {
         loading = true
         error = null
+        val f = filterSel.entries.joinToString("&") { "${it.key}=${it.value}" }
         scope.launch {
             try {
-                val res = withContext(Dispatchers.IO) { api.category(cat.id, p) }
+                val res = withContext(Dispatchers.IO) { api.category(cat.id, p, f) }
                 items = if (p == 1) res.list else items + res.list
                 page = res.page
                 pageCount = res.pageCount
@@ -110,6 +113,7 @@ fun HomeScreen(
                                     .clickable {
                                         if (curCat?.id != cat.id) {
                                             curCat = cat
+                                            filterSel = emptyMap()
                                             items = emptyList()
                                             loadPage(cat, 1)
                                         }
@@ -128,9 +132,43 @@ fun HomeScreen(
                 }
             }
 
+            // 筛选器
+            val keys = home?.filters?.get(curCat?.id) ?: emptyList()
+            if (keys.isNotEmpty()) {
+                Column(Modifier.padding(horizontal = 12.dp)) {
+                    keys.take(3).forEach { fk ->
+                        Row(
+                            Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                fk.name, color = Dim, fontSize = 10.5.sp,
+                                modifier = Modifier.width(46.dp), maxLines = 1
+                            )
+                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                item {
+                                    val on = filterSel[fk.key].isNullOrBlank()
+                                    Chip("全部", on) {
+                                        filterSel = filterSel - fk.key
+                                        curCat?.let { loadPage(it, 1) }
+                                    }
+                                }
+                                items(fk.values) { (n, v) ->
+                                    val on = filterSel[fk.key] == v
+                                    Chip(n, on) {
+                                        filterSel = filterSel + (fk.key to v)
+                                        curCat?.let { loadPage(it, 1) }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             Box(Modifier.fillMaxSize()) {
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
+                    columns = GridCells.Fixed(cols.coerceIn(2, 5)),
                     contentPadding = PaddingValues(12.dp),
                     horizontalArrangement = Arrangement.spacedBy(9.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -220,6 +258,24 @@ private fun VodCard(v: Vod, onClick: () -> Unit) {
             v.name,
             color = Ink, fontSize = 12.5.sp, lineHeight = 16.sp,
             maxLines = 2, overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(7.dp))
+            .background(if (selected) Pri.copy(alpha = 0.25f) else Card)
+            .clickable { onClick() }
+            .padding(horizontal = 10.dp, vertical = 5.dp)
+    ) {
+        Text(
+            text,
+            color = if (selected) Pri else Dim,
+            fontSize = 11.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
         )
     }
 }
