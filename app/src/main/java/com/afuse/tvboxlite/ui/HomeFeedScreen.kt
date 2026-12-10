@@ -1,6 +1,7 @@
 package com.afuse.tvboxlite.ui
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -222,6 +223,7 @@ fun HomeFeedScreen(
 
 /* ────────── Banner 轮播 ────────── */
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BannerCarousel(items: List<Vod>, onPick: (Vod) -> Unit) {
     val pagerState = rememberPagerState(pageCount = { items.size })
