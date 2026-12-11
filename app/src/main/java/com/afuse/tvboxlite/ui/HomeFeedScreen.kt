@@ -209,14 +209,19 @@ fun HomeFeedScreen(
                 Text("▾", color = Color.White, fontSize = 10.sp)
             }
             Spacer(Modifier.weight(1f))
-            IconButton(onClick = onOpenSearch, modifier = Modifier.size(38.dp)) {
-                Icon(Icons.Default.Search, "搜索", tint = Color.White,
-                    modifier = Modifier.size(20.dp))
-            }
-            IconButton(onClick = onOpenSettings, modifier = Modifier.size(38.dp)) {
-                Icon(Icons.Default.Settings, "设置", tint = Color.White,
-                    modifier = Modifier.size(20.dp))
-            }
+            GalaxyIconButton(
+                icon = Icons.Default.Search,
+                tint = Color.White,
+                size = 36.dp,
+                modifier = Modifier.padding(end = 4.dp),
+                onClick = onOpenSearch
+            )
+            GalaxyIconButton(
+                icon = Icons.Default.Settings,
+                tint = Color.White,
+                size = 36.dp,
+                onClick = onOpenSettings
+            )
         }
     }
 }
@@ -323,18 +328,7 @@ private fun BannerCarousel(items: List<Vod>, onPick: (Vod) -> Unit) {
 @Composable
 private fun SectionRow(title: String, items: List<Vod>, onPick: (Vod) -> Unit) {
     Column(Modifier.padding(top = 18.dp)) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(title, color = Ink, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
-            Spacer(Modifier.width(9.dp))
-            Box(
-                Modifier.weight(1f).height(1.dp).background(
-                    Brush.horizontalGradient(listOf(Line, Color(0x00000000)))
-                )
-            )
-        }
+        GalaxySectionTitle(title)
         Spacer(Modifier.height(10.dp))
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
