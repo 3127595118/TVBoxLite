@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -67,6 +68,15 @@ class MainActivity : ComponentActivity() {
                 var blocked by remember { mutableStateOf(Store.blockedSites(ctx)) }
                 var selectedSiteKey by remember { mutableStateOf(Store.selectedSite(ctx)) }
                 var showSourcePicker by remember { mutableStateOf(false) }
+
+                // 返回键：弹层 → 关闭；覆盖页 → 回主界面；Tab≠0 → 回第一个 Tab；否则交给系统
+                BackHandler(enabled = showSourcePicker || overlay != null || tab != 0) {
+                    when {
+                        showSourcePicker -> showSourcePicker = false
+                        overlay != null -> overlay = null
+                        tab != 0 -> tab = 0
+                    }
+                }
 
                 fun loadConfig(url: String) {
                     loading = true; error = null
