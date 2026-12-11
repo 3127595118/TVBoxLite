@@ -114,11 +114,9 @@ fun LibraryScreen(
                                     Spacer(Modifier.height(3.dp))
                                     Text("${p.epName} · 已看 ${p.percent}%", color = Pri, fontSize = 10.5.sp)
                                     Spacer(Modifier.height(6.dp))
-                                    LinearProgressIndicator(
-                                        progress = { p.percent / 100f },
-                                        modifier = Modifier.fillMaxWidth().height(4.dp),
-                                        color = Pri,
-                                        trackColor = Card2
+                                    GalaxyProgress(
+                                        progress = p.percent / 100f,
+                                        modifier = Modifier.fillMaxWidth()
                                     )
                                 }
                             }
