@@ -15,6 +15,10 @@ class SiteApi(private val site: Site) {
     /** 统一取原始 JSON：API 型走 HTTP，Spider 型走 JAR */
     private fun fetchApi(query: String): String {
         return if (site.isSpider) {
+            // 竞态保护：首页可能比 spider 初始化更早触发
+            if (!SpiderEngine.isReady() && !SpiderEngine.ensureReady()) {
+                error(SpiderEngine.error() ?: "Spider 未就绪")
+            }
             when {
                 query.startsWith("filter") -> SpiderEngine.home(site.api, site.ext)
                 query.startsWith("ac=videolist&t=") -> {
