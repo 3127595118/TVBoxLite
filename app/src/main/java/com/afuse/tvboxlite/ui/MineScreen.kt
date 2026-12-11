@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -41,12 +42,14 @@ fun MineScreen(
         Modifier.fillMaxSize().background(Bg).verticalScroll(rememberScrollState())
     ) {
         // 头部卡片
-        Column(
-            Modifier.fillMaxWidth().padding(16.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(Brush.linearGradient(listOf(Pri, Pri2)))
-                .padding(18.dp)
+        GalaxyCard(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            radius = 22.dp,
+            colors = listOf(Color.White.copy(alpha = 0.35f), Pri2.copy(alpha = 0.35f)),
+            fill = Pri,
+            glow = true
         ) {
+        Column(Modifier.padding(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("📺", fontSize = 28.sp)
                 Spacer(Modifier.width(12.dp))
@@ -64,6 +67,7 @@ fun MineScreen(
                 StatItem("收藏", favCount.toString(), Modifier.weight(1f))
                 StatItem("在追", progressCount.toString(), Modifier.weight(1f))
             }
+        }
         }
 
         // 更新提示
@@ -122,8 +126,9 @@ private fun MenuRow(title: String, sub: String, icon: androidx.compose.ui.graphi
                     onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(12.dp)).background(Card)
-            .clickable { onClick() }
+            .clip(RoundedCornerShape(16.dp))
+            .background(Card)
+            .pressable(scaleDown = 0.98f, onClick = onClick)
             .padding(horizontal = 15.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
