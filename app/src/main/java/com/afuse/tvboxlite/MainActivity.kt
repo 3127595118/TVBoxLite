@@ -87,18 +87,21 @@ class MainActivity : ComponentActivity() {
                             val json = withContext(Dispatchers.IO) { Net.get(url) }
                             val cfg = withContext(Dispatchers.Default) { ConfigParser.parse(json) }
                             Store.saveJson(ctx, url, json)
-                            config = cfg
+                            // 先初始化 spider，再放出 config，避免首页抢跑
+                            SpiderEngine.attach(ctx)
                             if (cfg.spider.isNotBlank()) {
-                                // Spider 加载失败不能影响主界面
+                                SpiderEngine.setUrl(cfg.spider)
                                 try {
                                     withContext(Dispatchers.IO) {
-                                        SpiderEngine.attach(ctx)
                                         SpiderEngine.init(ctx, cfg.spider)
                                     }
+                                    if (SpiderEngine.isReady()) LogBook.add("I", "Spider 就绪")
+                                    else LogBook.add("E", "Spider 未就绪: ${SpiderEngine.error()}")
                                 } catch (e: Throwable) {
-                                    LogBook.add("E", "Spider 初始化崩溃: ${e.javaClass.simpleName}: ${e.message}")
+                                    LogBook.add("E", "Spider 初始化异常: ${e.javaClass.simpleName}: ${e.message}")
                                 }
                             }
+                            config = cfg
                         } catch (e: Exception) {
                             error = e.message ?: "加载失败"
                             Store.cachedJson(ctx)?.let {
@@ -136,14 +139,25 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
+                // 覆盖层有效性检查：站点被删/换配置时自动关闭（不在组合期间写状态）
+                LaunchedEffect(overlay, config) {
+                    val o = overlay ?: return@LaunchedEffect
+                    val cfg = config ?: return@LaunchedEffect
+                    val invalid = when (o) {
+                        is Screen.Home -> cfg.sites.none { it.key == o.siteKey }
+                        is Screen.Detail -> cfg.sites.none { it.key == o.siteKey }
+                        else -> false
+                    }
+                    if (invalid) overlay = null
+                }
+
                 // ─── 覆盖层 ───
                 val ov = overlay
                 if (ov != null) {
                     when (ov) {
                         is Screen.Home -> {
                             val site = config?.sites?.firstOrNull { it.key == ov.siteKey }
-                            if (site == null) overlay = null
-                            else HomeScreen(
+                            if (site != null) HomeScreen(
                                 site = site,
                                 cols = if (uiPrefs.tvMode) 3 else uiPrefs.gridCols,
                                 tvMode = uiPrefs.tvMode,
@@ -154,8 +168,7 @@ class MainActivity : ComponentActivity() {
 
                         is Screen.Detail -> {
                             val site = config?.sites?.firstOrNull { it.key == ov.siteKey }
-                            if (site == null) overlay = null
-                            else {
+                            if (site != null) {
                                 val prog = progresses.firstOrNull {
                                     it.siteKey == ov.siteKey && it.vodId == ov.vodId
                                 }
@@ -254,7 +267,7 @@ class MainActivity : ComponentActivity() {
                         is Screen.About -> AboutScreen(onBack = { overlay = null })
                         is Screen.Logs -> LogScreen(onBack = { overlay = null })
                         is Screen.Backup -> BackupScreen(onBack = { overlay = null })
-                        else -> overlay = null
+                        else -> Unit
                     }
                 } else {
 
