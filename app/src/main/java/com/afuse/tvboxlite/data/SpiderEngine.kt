@@ -73,12 +73,13 @@ object SpiderEngine {
             val opt = File(dir, "opt")
             if (!opt.exists()) opt.mkdirs()
 
-            loader = DexClassLoader(
+            val newLoader = DexClassLoader(
                 f.absolutePath,
                 opt.absolutePath,
                 null,
                 ctx.classLoader
             )
+            loader = newLoader
             jarPath = f.absolutePath
             instances.clear()
 
@@ -91,7 +92,7 @@ object SpiderEngine {
                 return
             }
             try {
-                val initCls = loader.loadClass("com.github.catvod.spider.Init")
+                val initCls = newLoader.loadClass("com.github.catvod.spider.Init")
                 initCls.getMethod("init", android.content.Context::class.java)
                     .invoke(null, app)
                 LogBook.add("I", "Spider Init 引导完成")
