@@ -81,6 +81,26 @@ object SpiderEngine {
             )
             jarPath = f.absolutePath
             instances.clear()
+
+            // ═══ 关键：引导 JAR 内部的 Init ═══
+            // Init.init 里做 check-cast Application，必须传 Application
+            // 之后 DexNative 的 clinit 才能从 assets/ 提取 wexguard_vX.so 并 System.load
+            val app = ctx.applicationContext as? android.app.Application
+            if (app == null) {
+                fail("无法获取 Application，Spider 不可用")
+                return
+            }
+            try {
+                val initCls = loader.loadClass("com.github.catvod.spider.Init")
+                initCls.getMethod("init", android.content.Context::class.java)
+                    .invoke(null, app)
+                LogBook.add("I", "Spider Init 引导完成")
+            } catch (e: Throwable) {
+                val cause = e.cause ?: e
+                fail("Init 引导失败: ${cause.javaClass.simpleName}: ${cause.message}")
+                return
+            }
+
             ready = true
             lastError = null
         } catch (e: Throwable) {
@@ -90,13 +110,50 @@ object SpiderEngine {
 
     fun isReady() = ready && loader != null
 
+    /** 当前配置的 spider URL（MainActivity 解析配置时写入） */
+    @Volatile
+    private var currentUrl: String = ""
+
+    fun setUrl(url: String) {
+        if (url.isNotBlank() && url != currentUrl) {
+            currentUrl = url
+            // 换了 spider，旧实例作废
+            ready = false
+            instances.clear()
+        }
+    }
+
+    /** 惰性初始化：调用方发现未就绪时现场拉起 */
+    fun ensureReady(): Boolean {
+        if (isReady()) return true
+        val spiderUrl = currentUrl
+        if (spiderUrl.isBlank()) {
+            fail("配置没有 spider 字段，无法使用 Spider 源")
+            return false
+        }
+        val c = appCtx ?: AppCtx.get() ?: run {
+            fail("缺少 Context，无法初始化 spider")
+            return false
+        }
+        init(c, spiderUrl)
+        return isReady()
+    }
+
+    /** TVBox 约定：csp_XXX 是标记，真实类名是 com.github.catvod.spider.XXX */
+    fun resolveClass(api: String): String = when {
+        api.contains(".") -> api
+        api.startsWith("csp_") -> "com.github.catvod.spider." + api.removePrefix("csp_")
+        else -> "com.github.catvod.spider." + api
+    }
+
     /** 取得（或创建）某个 csp 类的实例 */
     private fun spider(api: String, ext: String): Any? {
         val l = loader ?: return null
         val key = "$api|$ext"
         instances[key]?.let { return it }
+        val clsName = resolveClass(api)
         return try {
-            val cls = l.loadClass(api)
+            val cls = l.loadClass(clsName)
             val obj = cls.getDeclaredConstructor().newInstance()
             // init(Context, String)
             try {
@@ -112,7 +169,7 @@ object SpiderEngine {
             instances[key] = obj
             obj
         } catch (e: Throwable) {
-            fail("实例化 $api 失败: ${e.message}")
+            fail("实例化 $clsName 失败: ${e.message}")
         }
     }
 
